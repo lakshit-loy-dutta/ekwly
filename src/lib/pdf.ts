@@ -1,95 +1,9 @@
 import { showToast, utils } from './utils';
 import { mathEngine } from './mathEngine';
-import { EKWLY_E_PATH } from '../components/ui/BrandLoader';
+import { renderBrandWordmarkPngDataUrl, renderSvgElementToPngDataUrl } from './brandCanvas';
+import { exportOrShareBlob } from './fileExport';
 import type { CalculationResult, BillItem, TaxPreset } from './types';
 import type { DBMember } from './useSession';
-
-const KWLY_PATHS = [
-  '<path d="M 14 12 L 14 74" />',
-  '<path d="M 46 34 L 18 53 L 48 74" />',
-  '<path d="M 70 34 L 83 74 L 99 44 L 115 74 L 128 34" />',
-  '<path d="M 152 12 L 152 65 Q 152 74 162 74" />',
-  '<path d="M 182 34 L 200 68" />',
-  '<path d="M 220 34 L 195 83 Q 190 91 179 89" />',
-].join('');
-
-/**
- * Renders the exact locked v3 <BrandWordmark /> ([E=]kwly) SVG to a crisp high-DPI PNG data URL
- * for embedding into the PDF header.
- */
-function renderBrandWordmarkPngDataUrl(): Promise<string | null> {
-  if (typeof document === 'undefined') return Promise.resolve(null);
-  const svgStr = [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 354 114" width="708" height="228" fill="none">',
-    `<path d="${EKWLY_E_PATH}" fill="#001E3B" />`,
-    '<rect x="37.63" y="25.15" width="40.63" height="13.90" rx="6.00" fill="#0080FF" />',
-    '<rect x="37.63" y="60.95" width="40.63" height="13.90" rx="6.00" fill="#38BDF8" />',
-    '<g transform="translate(91.25, 4.09) scale(1.09)" stroke="#0284C7" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">',
-    KWLY_PATHS,
-    '</g>',
-    '</svg>',
-  ].join('');
-
-  return new Promise((resolve) => {
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 708;
-      canvas.height = 228;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return resolve(null);
-
-      const img = new Image();
-      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0, 708, 228);
-        URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(null);
-      };
-      img.src = url;
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-function renderSvgElementToPngDataUrl(
-  svgEl: SVGElement | null | undefined
-): Promise<string | null> {
-  if (!svgEl || typeof document === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
-    try {
-      const xml = new XMLSerializer().serializeToString(svgEl);
-      const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 240;
-        canvas.height = 240;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, 240, 240);
-          ctx.drawImage(img, 10, 10, 220, 220);
-        }
-        URL.revokeObjectURL(url);
-        resolve(canvas.toDataURL('image/png'));
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(null);
-      };
-      img.src = url;
-    } catch {
-      resolve(null);
-    }
-  });
-}
 
 export const exportToPDF = async (
   calculationResult: CalculationResult | null,
@@ -232,8 +146,7 @@ export const exportToPDF = async (
     startY = (doc as any).lastAutoTable.finalY + 8;
 
     // --- 2. SUMMARY SUB-TABLE (Right-Aligned Accounting Block) ---
-    const computedGrossTotal =
-      gs.subTotal + gs.serviceCharge + Object.values(gs.taxBreakdown).reduce((a, b) => a + b, 0);
+    const computedGrossTotal = gs.grossTotal;
     const summaryData: any[] = [];
 
     if (gs.itemDiscountAmount > 0 || gs.preTaxDiscountAmount > 0) {
@@ -562,33 +475,17 @@ export const exportToPDF = async (
       : `Settlement_${new Date().toISOString().slice(0, 10)}`;
     const fileNameWithExt = `${safeFilename}.pdf`;
 
-    if (mode === 'share') {
-      const pdfBlob = doc.output('blob');
-      const pdfFile = new File([pdfBlob], fileNameWithExt, { type: 'application/pdf' });
-
-      if (
-        typeof navigator !== 'undefined' &&
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [pdfFile] })
-      ) {
-        try {
-          await navigator.share({
-            title: docTitle,
-            text: `Bill split receipt for ${docTitle} generated via Ekwly.`,
-            files: [pdfFile],
-          });
-          showToast('Receipt shared!', 'success');
-        } catch (shareErr: any) {
-          if (shareErr?.name === 'AbortError') return;
-          doc.save(fileNameWithExt);
-          showToast('PDF downloaded to device!', 'success');
-        }
-        return;
-      }
-    }
-
-    doc.save(fileNameWithExt);
-    showToast('PDF downloaded to device!', 'success');
+    const pdfBlob = doc.output('blob');
+    await exportOrShareBlob({
+      blob: pdfBlob,
+      fileName: fileNameWithExt,
+      mimeType: 'application/pdf',
+      mode,
+      title: docTitle,
+      text: `Bill split receipt for ${docTitle} generated via Ekwly.`,
+      shareToast: 'Receipt PDF shared!',
+      downloadToast: 'PDF downloaded to device!',
+    });
   } catch (error: any) {
     if (error?.name === 'AbortError') return;
     console.error(error);

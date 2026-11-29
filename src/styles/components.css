@@ -1,18 +1,4 @@
-/* Custom Checkbox / Toggle Switch */
-.toggle-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: var(--input-h);
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-}
-
+/* Custom Toggle Switch */
 .toggle-switch {
   position: relative;
   width: 44px;
@@ -57,7 +43,7 @@
   background-color: white;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   border-radius: 50%;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
 }
 
 input:checked + .slider {
@@ -68,110 +54,68 @@ input:checked + .slider:before {
   transform: translateX(20px);
 }
 
-/* --- 2-TIER HIGH-FPS GLASSMORPHIC DESIGN SYSTEM --- */
+/* --- SURFACE HIERARCHY (CHROME VS. ARCHITECTURAL CARDS) --- */
 
-/* Tier 1: Fixed Viewport Chrome (True Backdrop Blur) */
+/* Tier 1: Sticky Top Header (True Backdrop Blur) */
 .glass-chrome {
-  background-color: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border-color: rgba(137, 196, 255, 0.45);
-}
-
-/* Floating Bottom Dock & Action Bar Glass (Elevated Frosted Capsule) */
-.glass-dock {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(242, 248, 255, 0.78) 100%);
-  backdrop-filter: blur(22px) saturate(190%);
-  -webkit-backdrop-filter: blur(22px) saturate(190%);
-  border: 1px solid rgba(137, 196, 255, 0.6);
-  box-shadow:
-    0 14px 36px -6px rgba(0, 30, 59, 0.14),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
-}
-
-[data-theme='dark'] .glass-dock {
-  background: linear-gradient(180deg, rgba(22, 34, 53, 0.82) 0%, rgba(12, 19, 32, 0.88) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow:
-    0 18px 42px -6px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-color: var(--border);
 }
 
 [data-theme='dark'] .glass-chrome {
-  background-color: rgba(15, 23, 36, 0.78);
+  background-color: rgba(11, 18, 32, 0.84);
   border-color: rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 10px 30px -10px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
 }
 
-/* Tier 2: Scrolling Bento Cards (Optical Frosted Glass + Specular Edge — 0ms Blur Cost) */
+/* Tier 2: Floating Bottom Dock & Action Bar (Elevated Frosted Capsule) */
+.glass-dock {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 12px 32px -8px rgba(11, 25, 44, 0.14),
+    0 2px 6px -2px rgba(11, 25, 44, 0.06);
+}
+
+[data-theme='dark'] .glass-dock {
+  background: rgba(14, 22, 36, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 18px 40px -8px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Tier 3: Calm Architectural Scrolling Surfaces (Zero Blur Cost, Sharp Hairlines) */
+.surface-card,
 .glass-card {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.95) 0%, rgba(242, 248, 255, 0.88) 100%);
-  border: 1px solid rgba(137, 196, 255, 0.55);
-  box-shadow:
-    0 10px 26px -8px rgba(0, 30, 59, 0.07),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(11, 25, 44, 0.04);
 }
 
+[data-theme='dark'] .surface-card,
 [data-theme='dark'] .glass-card {
-  background: linear-gradient(145deg, rgba(20, 31, 49, 0.88) 0%, rgba(12, 19, 32, 0.94) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 14px 34px -10px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.4);
 }
 
 .glass-pill {
-  background: rgba(0, 128, 255, 0.08);
+  background: rgba(0, 128, 255, 0.09);
   border: 1px solid rgba(0, 128, 255, 0.22);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
-/* PREMIUM FINTECH AESTHETICS */
-.bg-grid-pattern {
-  background-image: radial-gradient(var(--border-hover) 1px, transparent 1px);
-  background-size: 24px 24px;
-  background-position: -12px -12px;
-  opacity: 0.3;
-  pointer-events: none;
-}
-
-[data-theme='dark'] .bg-grid-pattern {
-  opacity: 0.15;
-}
-
+/* Primary Hero Card (Restrained Solid Azure Depth — Zero Infinite Shine Animation) */
 .premium-gradient-card {
-  background: linear-gradient(135deg, #0080ff 0%, #0051a8 60%, #023e8a 100%);
+  background: linear-gradient(150deg, #0080ff 0%, #005dc4 100%);
   box-shadow:
-    0 14px 34px -10px rgba(0, 128, 255, 0.45),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.25);
+    0 10px 26px -10px rgba(0, 128, 255, 0.42),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
   position: relative;
   overflow: hidden;
-}
-
-.premium-gradient-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 50%;
-  height: 100%;
-  background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.16), transparent);
-  transform: skewX(-20deg);
-  animation: shine 6s infinite;
-}
-
-@keyframes shine {
-  0% {
-    left: -100%;
-  }
-  20% {
-    left: 200%;
-  }
-  100% {
-    left: 200%;
-  }
 }
 
 /* --- SKEUOMORPHIC THERMAL POS RECEIPT TOKENS --- */
@@ -182,22 +126,22 @@ input:checked + .slider:before {
 }
 
 [data-theme='dark'] {
-  --receipt-bg: #152238;
-  --receipt-border: #2c4263;
-  --receipt-dash: #3b557d;
+  --receipt-bg: #131f33;
+  --receipt-border: #273c5c;
+  --receipt-dash: #3a547a;
 }
 
 .pos-receipt {
   background-color: var(--receipt-bg);
   border-left: 1.5px solid var(--receipt-border);
   border-right: 1.5px solid var(--receipt-border);
-  box-shadow: 0 14px 32px -10px rgba(0, 30, 59, 0.12);
+  box-shadow: 0 12px 28px -10px rgba(11, 25, 44, 0.1);
   position: relative;
 }
 
 [data-theme='dark'] .pos-receipt {
   background-color: var(--receipt-bg);
-  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.65);
 }
 
 .pos-dashed-line {

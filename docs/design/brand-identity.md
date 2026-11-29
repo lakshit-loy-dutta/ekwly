@@ -2,7 +2,7 @@
 
 > **Version:** 1.0.4 (Locked v3 Master Geometry)
 > **Brand Concept:** "The Equilibrium Monolith" — Equality in every bar, fairness in every split.
-> **Source Implementation:** `src/components/ui/BrandLoader.tsx` & `scripts/generate-brand-assets.mjs`
+> **Source Implementation:** `src/lib/brandPaths.ts` (planned Stage 4A), `src/components/ui/BrandLoader.tsx` & `scripts/generate-brand-assets.mjs`
 
 ---
 
@@ -54,7 +54,7 @@ M 23.75 7.25 L 82.25 7.25 A 6.00 6.00 0 0 1 88.25 13.25 L 88.25 15.15 A 6.00 6.0
 1. **`lockin` (1.0s Magnetic Lock-In):** Staggered `=` bar slide-in with overshoot (`cubic-bezier(0.22, 1, 0.36, 1)`) for initial boot and room loading.
 2. **`equalizer` (1.0s Counter-Phase Equalizer):** Alternating horizontal balance (`cubic-bezier(0.45, 0, 0.55, 1)`).
 3. **`scan` (1.2s AI Laser Scan):** Vertical `#38BDF8` sweep (`y: 12 -> 86 -> 12`) during receipt OCR.
-4. **Reduced Motion Requirement (Stage 5 — `AUD-14`):** All loader animations must honor OS `prefers-reduced-motion` via Framer Motion `<MotionConfig reducedMotion="user">`, and `<BrandLogo boxed/>` must use React `useId()` for its `<linearGradient>` ID.
+4. **Reduced Motion Requirement (Stage 4A — `AUD-14`):** All loader animations must honor OS `prefers-reduced-motion` via Framer Motion `<MotionConfig reducedMotion="user">`, and `<BrandLogo boxed/>` must use React `useId()` for its `<linearGradient>` ID.
 
 ---
 

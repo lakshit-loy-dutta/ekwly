@@ -1,11 +1,9 @@
 ---
 import '../styles/global.css';
+import { EKWLY_E_PATH, KWLY_SVG_PATHS } from '../lib/brandPaths';
 
 const { title, updated } = Astro.props;
-
 const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
-const ePath =
-  'M 23.75 7.25 L 82.25 7.25 A 6.00 6.00 0 0 1 88.25 13.25 L 88.25 15.15 A 6.00 6.00 0 0 1 82.25 21.15 L 36.13 21.15 A 7.00 7.00 0 0 0 29.13 28.15 L 29.13 36.05 A 7.00 7.00 0 0 0 36.13 43.05 L 62.15 43.05 A 6.00 6.00 0 0 1 68.15 49.05 L 68.15 50.95 A 6.00 6.00 0 0 1 62.15 56.95 L 36.13 56.95 A 7.00 7.00 0 0 0 29.13 63.95 L 29.13 71.85 A 7.00 7.00 0 0 0 36.13 78.85 L 82.25 78.85 A 6.00 6.00 0 0 1 88.25 84.85 L 88.25 86.75 A 6.00 6.00 0 0 1 82.25 92.75 L 23.75 92.75 A 12.00 12.00 0 0 1 11.75 80.75 L 11.75 19.25 A 12.00 12.00 0 0 1 23.75 7.25 Z';
 ---
 
 <html lang="en">
@@ -16,12 +14,12 @@ const ePath =
     <link rel="icon" type="image/svg+xml" href={`${baseUrl}/icon.svg`} />
     <link rel="icon" href={`${baseUrl}/favicon.ico`} sizes="any" />
 
-    {/* Ensure dark/light mode matches user preference */}
     <script is:inline>
       const savedTheme = localStorage.getItem('ekwly_theme') || localStorage.getItem('theme');
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const theme = savedTheme || (prefersDark ? 'dark' : 'light');
       document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.style.colorScheme = theme;
       if (theme === 'dark') {
         document.documentElement.classList.add('dark');
       }
@@ -32,7 +30,7 @@ const ePath =
         font-weight: 800;
         margin-top: 2.5rem;
         margin-bottom: 1rem;
-        color: var(--color-main, #ffffff);
+        color: var(--text-main);
         letter-spacing: -0.025em;
       }
       .legal-content h3 {
@@ -40,26 +38,26 @@ const ePath =
         font-weight: 700;
         margin-top: 1.5rem;
         margin-bottom: 0.75rem;
-        color: var(--color-main, #ffffff);
+        color: var(--text-main);
       }
       .legal-content p {
         font-size: 0.95rem;
-        line-height: 1.6;
-        color: var(--color-muted, #94a3b8);
+        line-height: 1.65;
+        color: var(--text-muted);
         margin-bottom: 1.25rem;
       }
       .legal-content ul {
         list-style-type: disc;
         padding-left: 1.5rem;
         margin-bottom: 1.5rem;
-        color: var(--color-muted, #94a3b8);
+        color: var(--text-muted);
         font-size: 0.95rem;
       }
       .legal-content li {
         margin-bottom: 0.5rem;
       }
       .legal-content a {
-        color: var(--color-primary, #3b82f6);
+        color: var(--color-primary);
         text-decoration: none;
       }
       .legal-content a:hover {
@@ -67,14 +65,12 @@ const ePath =
       }
       .legal-content strong {
         font-weight: 700;
-        color: var(--color-main, #ffffff);
+        color: var(--text-main);
       }
     </style>
   </head>
-  <body class="bg-page text-main min-h-screen antialiased selection:bg-primary/30 relative">
-    <div class="absolute inset-0 bg-grid-pattern z-0 pointer-events-none"></div>
-
-    <div class="max-w-3xl mx-auto px-6 py-12 md:py-20 relative z-10">
+  <body class="bg-page text-main min-h-screen antialiased selection:bg-primary/30">
+    <div class="max-w-3xl mx-auto px-6 py-12 md:py-20">
       <div class="flex items-center justify-between mb-10 pb-5 border-b border-border">
         <a href={`${baseUrl}/`} aria-label="Ekwly Home" class="inline-flex items-center">
           <svg
@@ -83,7 +79,7 @@ const ePath =
             viewBox="0 0 354 114"
             fill="none"
             xmlns="http://www.w3.org/2000/svg">
-            <path d={ePath} fill="var(--text-main)" />
+            <path d={EKWLY_E_PATH} fill="var(--text-main)" />
             <rect x="37.63" y="25.15" width="40.63" height="13.90" rx="6.00" fill="#0080FF" />
             <rect x="37.63" y="60.95" width="40.63" height="13.90" rx="6.00" fill="#38BDF8" />
             <g
@@ -92,12 +88,9 @@ const ePath =
               stroke-width="15"
               stroke-linecap="round"
               stroke-linejoin="round">
-              <path d="M 14 12 L 14 74" />
-              <path d="M 46 34 L 18 53 L 48 74" />
-              <path d="M 70 34 L 83 74 L 99 44 L 115 74 L 128 34" />
-              <path d="M 152 12 L 152 65 Q 152 74 162 74" />
-              <path d="M 182 34 L 200 68" />
-              <path d="M 220 34 L 195 83 Q 190 91 179 89" />
+              {KWLY_SVG_PATHS.map((d) => (
+                <path d={d} />
+              ))}
             </g>
           </svg>
         </a>
@@ -120,10 +113,8 @@ const ePath =
         </a>
       </div>
 
-      <h1 class="text-3xl md:text-5xl font-extrabold tracking-tight mb-4 text-main">{title}</h1>
-      <p class="text-sm font-bold text-muted uppercase tracking-widest mb-12">
-        Effective Date: {updated}
-      </p>
+      <h1 class="text-3xl md:text-5xl font-extrabold tracking-tight mb-3 text-main">{title}</h1>
+      <p class="text-xs font-semibold text-muted mb-10">Effective {updated}</p>
 
       <div class="legal-content">
         <slot />

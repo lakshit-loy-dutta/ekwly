@@ -10,10 +10,7 @@ const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Ekwly — Instant Bill Splitter & Tax Router</title>
 
     <meta id="theme-color-meta" name="theme-color" content="#050914" />
@@ -36,7 +33,7 @@ const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
       (function () {
         function applyThemeMeta(theme) {
           const isDark = theme === 'dark';
-          const bgHex = isDark ? '#050914' : '#f2f8ff';
+          const bgHex = isDark ? '#050914' : '#f5f8fc';
           document.documentElement.setAttribute('data-theme', theme);
           document.documentElement.style.colorScheme = theme;
           document.documentElement.style.backgroundColor = bgHex;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import type { User } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
@@ -434,430 +434,439 @@ export default function AppRouter() {
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto bg-page relative md:shadow-stripe md:border-x md:border-border min-h-screen md:min-h-[calc(100vh-64px)] flex flex-col no-scrollbar">
-      <SpotlightTour
-        isOpen={showTour}
-        onClose={() => setShowTour(false)}
-        onOpenProPlans={() => setShowProSheet(true)}
-      />
+    <MotionConfig reducedMotion="user">
+      <div className="w-full max-w-2xl mx-auto bg-page relative md:shadow-stripe md:border-x md:border-border min-h-screen md:min-h-[calc(100vh-64px)] flex flex-col no-scrollbar">
+        <SpotlightTour
+          isOpen={showTour}
+          onClose={() => setShowTour(false)}
+          onOpenProPlans={() => setShowProSheet(true)}
+        />
 
-      <ProUpgradeSheet
-        isOpen={showProSheet}
-        onClose={() => setShowProSheet(false)}
-        userId={user?.id}
-        userEmail={user?.email}
-        userName={user?.user_metadata?.full_name}
-      />
+        <ProUpgradeSheet
+          isOpen={showProSheet}
+          onClose={() => setShowProSheet(false)}
+          userId={user?.id}
+          userEmail={user?.email}
+          userName={user?.user_metadata?.full_name}
+        />
 
-      {/* UNIFIED STICKY GLASSMORPHIC HEADER (With Top Safe-Area Boundary & Seamless Session Subnav Slot) */}
-      {currentView !== 'auth' && currentView !== 'lobby' && (
-        <header className="w-full glass-chrome border-b border-border flex flex-col sticky top-0 z-40 pt-safe transition-colors duration-200 gpu-layer">
-          <div className="w-full h-15 px-4 flex items-center justify-between">
-            {isSubView ? (
-              <div className="flex items-center gap-1 min-w-0">
-                {!isOnboarding && (
+        {/* UNIFIED STICKY GLASSMORPHIC HEADER (With Top Safe-Area Boundary & Seamless Session Subnav Slot) */}
+        {currentView !== 'auth' && currentView !== 'lobby' && (
+          <header className="w-full glass-chrome border-b border-border flex flex-col sticky top-0 z-40 pt-safe transition-colors duration-200 gpu-layer">
+            <div className="w-full h-15 px-4 flex items-center justify-between">
+              {isSubView ? (
+                <div className="flex items-center gap-1 min-w-0">
+                  {!isOnboarding && (
+                    <button
+                      type="button"
+                      onClick={
+                        currentView === 'session' ? handleLeaveSession : () => navigateTo('home')
+                      }
+                      className="p-2 -ml-2 rounded-full text-primary hover:bg-subtle active:bg-border transition-colors shrink-0"
+                      aria-label="Go Back"
+                    >
+                      <ChevronLeft size={24} />
+                    </button>
+                  )}
+                  <span className="font-bold text-main text-[1.05rem] tracking-tight truncate">
+                    {getHeaderTitle()}
+                  </span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleSelectDockTab('home')}
+                  className="flex items-center py-1 active:scale-95 transition-transform"
+                  aria-label="Ekwly Home"
+                >
+                  <BrandWordmark height={28} />
+                </button>
+              )}
+
+              <div className="flex items-center gap-2">
+                {!isOnline && (
+                  <span
+                    className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-500 text-[0.65rem] font-extrabold uppercase tracking-wider flex items-center gap-1"
+                    title="Offline Mode — All changes are safely queued on your device and will sync automatically when back online."
+                  >
+                    <WifiOff size={12} /> Offline
+                  </span>
+                )}
+
+                {currentView === 'home' && (
                   <button
                     type="button"
-                    onClick={
-                      currentView === 'session' ? handleLeaveSession : () => navigateTo('home')
-                    }
-                    className="p-2 -ml-2 rounded-full text-primary hover:bg-subtle active:bg-border transition-colors shrink-0"
-                    aria-label="Go Back"
+                    onClick={() => {
+                      utils.haptic('light');
+                      setShowTour(true);
+                    }}
+                    className="px-2.5 py-1.5 rounded-full glass-pill text-primary text-xs font-bold flex items-center gap-1 hover:bg-primary/15 transition-colors"
+                    title="Open App Guide & Tutorial"
                   >
-                    <ChevronLeft size={24} />
+                    <HelpCircle size={14} />
+                    <span className="hidden xs:inline">Guide</span>
                   </button>
                 )}
-                <span className="font-bold text-main text-[1.05rem] tracking-tight truncate">
-                  {getHeaderTitle()}
-                </span>
+
+                {currentView === 'session' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      utils.haptic('light');
+                      if (typeof window !== 'undefined' && activeSessionId) {
+                        window.dispatchEvent(
+                          new CustomEvent('ekwly:enable-realtime', {
+                            detail: { sessionId: activeSessionId },
+                          })
+                        );
+                      }
+                      setShowInviteModal(true);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 glass-pill text-primary hover:bg-primary/20 rounded-full text-xs font-bold tracking-wider uppercase transition-colors"
+                  >
+                    <QrCode size={15} />
+                    <span>Invite QR</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleToggleTheme}
+                  aria-label="Toggle Theme"
+                  className="p-2 rounded-full text-muted hover:text-main hover:bg-subtle transition-colors"
+                >
+                  {isDark ? <Sun size={20} /> : <Moon size={20} />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    utils.haptic('light');
+                    setIsProfileOpen(true);
+                  }}
+                  aria-label="Account Settings"
+                  className="w-9 h-9 rounded-full bg-primary-light border border-primary/20 text-primary flex items-center justify-center font-bold overflow-hidden hover:opacity-90 transition-opacity shrink-0"
+                >
+                  {user?.user_metadata?.avatar_url ? (
+                    <img
+                      src={user.user_metadata.avatar_url}
+                      alt="Avatar"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <UserIcon size={18} />
+                  )}
+                </button>
               </div>
-            ) : (
+            </div>
+
+            {/* Seamless slot where ActiveSession portals the 2-Tab Switcher */}
+            <div id="ekwly-header-subnav" className="w-full empty:hidden" />
+          </header>
+        )}
+
+        {/* INVITE QR SHEET */}
+        <BottomSheet
+          isOpen={showInviteModal}
+          onClose={() => setShowInviteModal(false)}
+          title="Invite to Table"
+        >
+          <div className="flex flex-col items-center">
+            <p className="text-sm text-muted text-center mb-6">
+              Have your friends scan this QR code to join the live session, or share the direct link
+              below.
+            </p>
+
+            <div className="bg-white p-6 rounded-3xl shadow-sm border border-border mb-6">
+              <QRCode value={inviteUrl} size={200} />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleShareInvite}
+              className="w-full min-h-12 mb-6 bg-primary/10 active:bg-primary/20 text-primary border border-primary/20 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-2xs"
+            >
+              {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
+                <Share size={18} />
+              ) : (
+                <Copy size={18} />
+              )}
+              Share Room Link
+            </button>
+
+            <div className="flex gap-4 w-full">
+              <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
+                <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1">
+                  Room ID
+                </p>
+                <p className="text-base font-mono font-bold text-main truncate">
+                  {activeSessionId}
+                </p>
+              </div>
+              <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
+                <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1">
+                  Room PIN
+                </p>
+                <p className="text-base font-mono font-bold text-primary tracking-widest tabular-nums">
+                  {activeSessionPin}
+                </p>
+              </div>
+            </div>
+          </div>
+        </BottomSheet>
+
+        {/* ACCOUNT SETTINGS SHEET */}
+        <BottomSheet
+          isOpen={isProfileOpen}
+          onClose={() => setIsProfileOpen(false)}
+          title="Account Settings"
+        >
+          <div className="flex flex-col gap-6">
+            <div className="flex items-center justify-between p-4 bg-page rounded-2xl border border-border">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold overflow-hidden shrink-0 border border-primary/20">
+                  {user?.user_metadata?.avatar_url ? (
+                    <img
+                      src={user.user_metadata.avatar_url}
+                      alt="Avatar"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <UserIcon size={28} />
+                  )}
+                </div>
+                <div className="flex flex-col min-w-0 pr-2">
+                  <span className="font-bold text-main text-base truncate">
+                    {user?.user_metadata?.full_name || 'Guest User'}
+                  </span>
+                  <span className="text-muted text-sm truncate">
+                    {user?.email || 'Anonymous Session'}
+                  </span>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => handleSelectDockTab('home')}
-                className="flex items-center py-1 active:scale-95 transition-transform"
-                aria-label="Ekwly Home"
+                onClick={() => {
+                  setIsProfileOpen(false);
+                  navigateTo('profile');
+                }}
+                className="p-2.5 bg-surface text-primary border border-border rounded-xl hover:bg-subtle transition-colors shadow-2xs shrink-0"
+                aria-label="Edit Profile"
               >
-                <BrandWordmark height={28} />
+                <Edit3 size={18} />
               </button>
-            )}
+            </div>
 
-            <div className="flex items-center gap-2">
-              {!isOnline && (
-                <span
-                  className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-500 text-[0.65rem] font-extrabold uppercase tracking-wider flex items-center gap-1"
-                  title="Offline Mode — All changes are safely queued on your device and will sync automatically when back online."
-                >
-                  <WifiOff size={12} /> Offline
-                </span>
-              )}
-
-              {currentView === 'home' && (
+            <div className="flex flex-col gap-2.5">
+              {user?.is_anonymous && (
                 <button
                   type="button"
-                  onClick={() => {
-                    utils.haptic('light');
-                    setShowTour(true);
-                  }}
-                  className="px-2.5 py-1.5 rounded-full glass-pill text-primary text-xs font-bold flex items-center gap-1 hover:bg-primary/15 transition-colors"
-                  title="Open App Guide & Tutorial"
+                  onClick={handleSignOut}
+                  className="w-full min-h-12 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-sm"
                 >
-                  <HelpCircle size={14} />
-                  <span className="hidden xs:inline">Guide</span>
+                  <Sparkles size={17} /> Link Google or Email Account
                 </button>
               )}
-
-              {currentView === 'session' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    utils.haptic('light');
-                    if (typeof window !== 'undefined' && activeSessionId) {
-                      window.dispatchEvent(
-                        new CustomEvent('ekwly:enable-realtime', {
-                          detail: { sessionId: activeSessionId },
-                        })
-                      );
-                    }
-                    setShowInviteModal(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 glass-pill text-primary hover:bg-primary/20 rounded-full text-xs font-bold tracking-wider uppercase transition-colors"
-                >
-                  <QrCode size={15} />
-                  <span>Invite QR</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleToggleTheme}
-                aria-label="Toggle Theme"
-                className="p-2 rounded-full text-muted hover:text-main hover:bg-subtle transition-colors"
-              >
-                {isDark ? <Sun size={20} /> : <Moon size={20} />}
-              </button>
 
               <button
                 type="button"
                 onClick={() => {
                   utils.haptic('light');
-                  setIsProfileOpen(true);
+                  setIsProfileOpen(false);
+                  setShowTour(true);
                 }}
-                aria-label="Account Settings"
-                className="w-9 h-9 rounded-full bg-primary-light border border-primary/20 text-primary flex items-center justify-center font-bold overflow-hidden hover:opacity-90 transition-opacity shrink-0"
+                className="w-full min-h-11 bg-page hover:bg-subtle text-main border border-border rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-xs"
               >
-                {user?.user_metadata?.avatar_url ? (
-                  <img
-                    src={user.user_metadata.avatar_url}
-                    alt="Avatar"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <UserIcon size={18} />
-                )}
+                <HelpCircle size={16} className="text-primary" /> Replay Interactive App Guide
               </button>
-            </div>
-          </div>
 
-          {/* Seamless slot where ActiveSession portals the 2-Tab Switcher */}
-          <div id="ekwly-header-subnav" className="w-full empty:hidden" />
-        </header>
-      )}
-
-      {/* INVITE QR SHEET */}
-      <BottomSheet
-        isOpen={showInviteModal}
-        onClose={() => setShowInviteModal(false)}
-        title="Invite to Table"
-      >
-        <div className="flex flex-col items-center">
-          <p className="text-sm text-muted text-center mb-6">
-            Have your friends scan this QR code to join the live session, or share the direct link
-            below.
-          </p>
-
-          <div className="bg-white p-6 rounded-3xl shadow-sm border border-border mb-6">
-            <QRCode value={inviteUrl} size={200} />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleShareInvite}
-            className="w-full min-h-12 mb-6 bg-primary/10 active:bg-primary/20 text-primary border border-primary/20 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors shadow-2xs"
-          >
-            {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
-              <Share size={18} />
-            ) : (
-              <Copy size={18} />
-            )}
-            Share Room Link
-          </button>
-
-          <div className="flex gap-4 w-full">
-            <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
-              <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1">Room ID</p>
-              <p className="text-base font-mono font-bold text-main truncate">{activeSessionId}</p>
-            </div>
-            <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
-              <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1">
-                Room PIN
-              </p>
-              <p className="text-base font-mono font-bold text-primary tracking-widest tabular-nums">
-                {activeSessionPin}
-              </p>
-            </div>
-          </div>
-        </div>
-      </BottomSheet>
-
-      {/* ACCOUNT SETTINGS SHEET */}
-      <BottomSheet
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-        title="Account Settings"
-      >
-        <div className="flex flex-col gap-6">
-          <div className="flex items-center justify-between p-4 bg-page rounded-2xl border border-border">
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold overflow-hidden shrink-0 border border-primary/20">
-                {user?.user_metadata?.avatar_url ? (
-                  <img
-                    src={user.user_metadata.avatar_url}
-                    alt="Avatar"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <UserIcon size={28} />
-                )}
-              </div>
-              <div className="flex flex-col min-w-0 pr-2">
-                <span className="font-bold text-main text-base truncate">
-                  {user?.user_metadata?.full_name || 'Guest User'}
-                </span>
-                <span className="text-muted text-sm truncate">
-                  {user?.email || 'Anonymous Session'}
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setIsProfileOpen(false);
-                navigateTo('profile');
-              }}
-              className="p-2.5 bg-surface text-primary border border-border rounded-xl hover:bg-subtle transition-colors shadow-2xs shrink-0"
-              aria-label="Edit Profile"
-            >
-              <Edit3 size={18} />
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2.5">
-            {user?.is_anonymous && (
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="w-full min-h-12 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-sm"
+                className="w-full min-h-12 bg-danger/10 hover:bg-danger/20 text-danger rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-sm"
               >
-                <Sparkles size={17} /> Link Google or Email Account
+                <LogOut size={18} />
+                Sign Out
               </button>
-            )}
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                utils.haptic('light');
-                setIsProfileOpen(false);
-                setShowTour(true);
-              }}
-              className="w-full min-h-11 bg-page hover:bg-subtle text-main border border-border rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-xs"
-            >
-              <HelpCircle size={16} className="text-primary" /> Replay Interactive App Guide
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="w-full min-h-12 bg-danger/10 hover:bg-danger/20 text-danger rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-sm"
-            >
-              <LogOut size={18} />
-              Sign Out
-            </button>
-          </div>
-
-          <div className="pt-2 border-t border-border flex flex-col items-center gap-3">
-            <BrandWordmark height={22} />
-            <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-muted font-semibold">
-              <a
-                href={utils.resolvePath('privacy')}
-                className="hover:text-primary transition-colors"
-              >
-                Privacy Policy
-              </a>
-              <a href={utils.resolvePath('terms')} className="hover:text-primary transition-colors">
-                Terms of Service
-              </a>
-              <a
-                href={utils.resolvePath('refunds')}
-                className="hover:text-primary transition-colors"
-              >
-                Refund Policy
-              </a>
-              <a
-                href={utils.resolvePath('delete-account')}
-                className="hover:text-danger transition-colors"
-              >
-                Delete Account
-              </a>
+            <div className="pt-2 border-t border-border flex flex-col items-center gap-3">
+              <BrandWordmark height={22} />
+              <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-muted font-semibold">
+                <a
+                  href={utils.resolvePath('privacy')}
+                  className="hover:text-primary transition-colors"
+                >
+                  Privacy Policy
+                </a>
+                <a
+                  href={utils.resolvePath('terms')}
+                  className="hover:text-primary transition-colors"
+                >
+                  Terms of Service
+                </a>
+                <a
+                  href={utils.resolvePath('refunds')}
+                  className="hover:text-primary transition-colors"
+                >
+                  Refund Policy
+                </a>
+                <a
+                  href={utils.resolvePath('delete-account')}
+                  className="hover:text-danger transition-colors"
+                >
+                  Delete Account
+                </a>
+              </div>
             </div>
           </div>
-        </div>
-      </BottomSheet>
+        </BottomSheet>
 
-      {/* DYNAMIC VIEW BODY */}
-      <main className="flex-1 flex flex-col relative w-full">
-        <Suspense fallback={<BrandLoader fullScreen label="Loading Workspace..." />}>
-          <AnimatePresence mode="wait" initial={false}>
-            {currentView === 'auth' && (
-              <motion.div
-                key="auth"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.16 }}
-                className="flex-1 flex flex-col"
-              >
-                <Auth onContinueAsGuest={() => navigateTo('home')} />
-              </motion.div>
-            )}
+        {/* DYNAMIC VIEW BODY */}
+        <main className="flex-1 flex flex-col relative w-full">
+          <Suspense fallback={<BrandLoader fullScreen label="Loading Workspace..." />}>
+            <AnimatePresence mode="wait" initial={false}>
+              {currentView === 'auth' && (
+                <motion.div
+                  key="auth"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <Auth onContinueAsGuest={() => navigateTo('home')} />
+                </motion.div>
+              )}
 
-            {currentView === 'home' && (
-              <motion.div
-                key="home"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.12 }}
-                className="flex-1 flex flex-col"
-              >
-                <Home
-                  onOpenLobby={handleOpenLobby}
-                  onJoinSession={handleJoinSession}
-                  onLaunchSquadSession={handleLaunchSquadSession}
-                  onViewLedger={() => navigateTo('ledger')}
-                  onOpenProPlans={() => setShowProSheet(true)}
-                  onRequireSignIn={handleSignOut}
-                  user={user}
-                />
-              </motion.div>
-            )}
+              {currentView === 'home' && (
+                <motion.div
+                  key="home"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <Home
+                    onOpenLobby={handleOpenLobby}
+                    onJoinSession={handleJoinSession}
+                    onLaunchSquadSession={handleLaunchSquadSession}
+                    onViewLedger={() => navigateTo('ledger')}
+                    onOpenProPlans={() => setShowProSheet(true)}
+                    onRequireSignIn={handleSignOut}
+                    user={user}
+                  />
+                </motion.div>
+              )}
 
-            {currentView === 'profile' && (
-              <motion.div
-                key="profile"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.12 }}
-                className="flex-1 flex flex-col"
-              >
-                <Profile
-                  user={user}
-                  onBack={() => navigateTo('home')}
-                  isOnboarding={isOnboarding}
-                  onComplete={() => {
-                    setIsOnboarding(false);
-                    navigateTo('home');
-                  }}
-                />
-              </motion.div>
-            )}
+              {currentView === 'profile' && (
+                <motion.div
+                  key="profile"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <Profile
+                    user={user}
+                    onBack={() => navigateTo('home')}
+                    isOnboarding={isOnboarding}
+                    onComplete={() => {
+                      setIsOnboarding(false);
+                      navigateTo('home');
+                    }}
+                  />
+                </motion.div>
+              )}
 
-            {currentView === 'friends' && (
-              <motion.div
-                key="friends"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.12 }}
-                className="flex-1 flex flex-col"
-              >
-                <Friends user={user} onBack={() => navigateTo('home')} />
-              </motion.div>
-            )}
+              {currentView === 'friends' && (
+                <motion.div
+                  key="friends"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <Friends user={user} onBack={() => navigateTo('home')} />
+                </motion.div>
+              )}
 
-            {currentView === 'ledger' && (
-              <motion.div
-                key="ledger"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.12 }}
-                className="flex-1 flex flex-col"
-              >
-                <Ledger user={user} onBack={() => navigateTo('home')} />
-              </motion.div>
-            )}
+              {currentView === 'ledger' && (
+                <motion.div
+                  key="ledger"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <Ledger user={user} onBack={() => navigateTo('home')} />
+                </motion.div>
+              )}
 
-            {currentView === 'analytics' && (
-              <motion.div
-                key="analytics"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.12 }}
-                className="flex-1 flex flex-col"
-              >
-                <Analytics user={user} onBack={() => navigateTo('home')} />
-              </motion.div>
-            )}
+              {currentView === 'analytics' && (
+                <motion.div
+                  key="analytics"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <Analytics user={user} onBack={() => navigateTo('home')} />
+                </motion.div>
+              )}
 
-            {currentView === 'lobby' && (
-              <motion.div
-                key="lobby"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 12 }}
-                transition={{ duration: 0.16 }}
-                className="flex-1 flex flex-col"
-              >
-                <Lobby
-                  initialMode={lobbyMode}
-                  onClose={() => navigateTo('home')}
-                  onJoin={handleJoinSession}
-                />
-              </motion.div>
-            )}
+              {currentView === 'lobby' && (
+                <motion.div
+                  key="lobby"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 12 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <Lobby
+                    initialMode={lobbyMode}
+                    onClose={() => navigateTo('home')}
+                    onJoin={handleJoinSession}
+                  />
+                </motion.div>
+              )}
 
-            {currentView === 'session' && (
-              <motion.div
-                key="session"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
-                className="flex-1 flex flex-col"
-              >
-                <ActiveSession
-                  sessionId={activeSessionId}
-                  pin={activeSessionPin}
-                  initialName={activeSessionName}
-                  isHost={isHost}
-                  onExit={handleLeaveSession}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </Suspense>
-      </main>
+              {currentView === 'session' && (
+                <motion.div
+                  key="session"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <ActiveSession
+                    sessionId={activeSessionId}
+                    pin={activeSessionPin}
+                    initialName={activeSessionName}
+                    isHost={isHost}
+                    onExit={handleLeaveSession}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </Suspense>
+        </main>
 
-      {showBottomDock && (
-        <BottomDock
-          activeTab={currentView as DockTab}
-          onSelectTab={handleSelectDockTab}
-          onNewSession={() => handleInstantCreateSession()}
-        />
-      )}
-    </div>
+        {showBottomDock && (
+          <BottomDock
+            activeTab={currentView as DockTab}
+            onSelectTab={handleSelectDockTab}
+            onNewSession={() => handleInstantCreateSession()}
+          />
+        )}
+      </div>
+    </MotionConfig>
   );
 }

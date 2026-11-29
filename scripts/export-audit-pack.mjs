@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync, execFileSync } from 'node:child_process';
 
 const rootDir = process.cwd();
 const outDir = path.join(rootDir, '.audit-pack');
@@ -159,26 +159,42 @@ if (skipDb) {
 } else {
   console.log('\n[Ekwly Audit Pack] Dumping Supabase roles & schema...');
   const dbUrl = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
-  const targetFlag = dbUrl ? `--db-url "${dbUrl}"` : '--remote';
+  const targetArgs = dbUrl ? ['--db-url', dbUrl] : ['--remote'];
+  const wslDistro = process.env.EKWLY_WSL_DISTRO || 'Debian';
 
   const rolesTmp = path.join(outDir, '.tmp-roles.sql');
   const schemaTmp = path.join(outDir, '.tmp-schema.sql');
+
+  const runSupabaseDumps = () => {
+    if (isWindows) {
+      const flagStr = dbUrl ? `--db-url '${dbUrl.replace(/'/g, "'\\''")}'` : '--remote';
+      const shellCmd = [
+        `supabase db dump ${flagStr} --role-only -f .audit-pack/.tmp-roles.sql`,
+        `supabase db dump ${flagStr} -f .audit-pack/.tmp-schema.sql`,
+      ].join(' && ');
+
+      execFileSync('wsl.exe', ['-d', wslDistro, '--cd', rootDir, '--', 'zsh', '-lc', shellCmd], {
+        cwd: rootDir,
+        stdio: 'inherit',
+      });
+    } else {
+      execFileSync('supabase', ['db', 'dump', ...targetArgs, '--role-only', '-f', rolesTmp], {
+        cwd: rootDir,
+        stdio: 'inherit',
+      });
+      execFileSync('supabase', ['db', 'dump', ...targetArgs, '-f', schemaTmp], {
+        cwd: rootDir,
+        stdio: 'inherit',
+      });
+    }
+  };
 
   try {
     if (!dbUrl) {
       console.log('  (SUPABASE_DB_URL not set in .env — using linked Supabase CLI project)');
     }
 
-    execSync(`supabase db dump ${targetFlag} --role-only -f "${rolesTmp}"`, {
-      cwd: rootDir,
-      stdio: 'inherit',
-    });
-
-    execSync(`supabase db dump ${targetFlag} -f "${schemaTmp}"`, {
-      cwd: rootDir,
-      stdio: 'inherit',
-    });
-
+    runSupabaseDumps();
     const rolesSql = fs.existsSync(rolesTmp) ? fs.readFileSync(rolesTmp, 'utf8') : '';
     const schemaSql = fs.existsSync(schemaTmp) ? fs.readFileSync(schemaTmp, 'utf8') : '';
 

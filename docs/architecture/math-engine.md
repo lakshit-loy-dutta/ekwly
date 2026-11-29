@@ -1,7 +1,7 @@
 # Ekwly — Universal Indian POS Tax, Discount & Settlement Engine
 
 > **Implementation:** `src/lib/mathEngine.ts` + `src/lib/utils.ts`
-> **Test Suites:** `src/lib/mathEngine.test.ts`, `src/lib/utils.test.ts`, `src/lib/splitwiseCsv.test.ts` (14 passing tests)
+> **Test Suites:** `src/lib/mathEngine.test.ts`, `src/lib/utils.test.ts`, `src/lib/splitwiseCsv.test.ts` (16 passing tests)
 
 ---
 
@@ -47,8 +47,10 @@ For item $i$ with preset tax rate $r_{\text{tax}, i} = \text{preset.rate} / 100$
 
 ---
 
-## 4. Known Edge Cases Queued for Stage 3 (`AUD-27`)
+## 4. Verified Precision Guards (Stage 3) & Stage 4A DRY Targets
 
-1. `SessionContext.tsx` currently passes `sessionRules.serviceChargeRate` without checking `isScApplicable`.
-2. Per-item rounding inside Step 6 can accumulate more than `₹0.05` drift on large tables beyond Step 7's `<= 0.05` guard, and Step 7 does not verify 100% claim coverage before adjusting drift.
-3. `utils.parseQty` currently accepts negative/non-finite numbers and `getFractionString` does not guard `dividers === 0`.
+- **Stage 3 Verified (`AUD-27`):** `SessionContext.tsx` and `mathEngine.ts` enforce `isScApplicable`; Step 6 accumulates full precision per member before rounding once; Step 7 runs Paisa Conservation only when 100% of item quantities are claimed (scaling allowed drift tolerance with active member count); `utils.parseQty` clamps negative/non-finite values to `0`; `utils.getFractionString` guards `dividers <= 0`.
+- **Stage 4A DRY Consolidations:**
+  - Extract a single shared `mathEngine.minimizeBalances()` greedy solver reused by `generateTransactions`, `splitwiseCsv.extractUserDebts`, and Trip/Outing Ledger consolidation.
+  - Expose `totalTax` and `grossTotal` directly on `GlobalSummary` so components, PDFs, and Bento Cards stop recomputing them inline.
+  - Centralize service charge rate normalization in `utils.normalizeScRate(raw)`.

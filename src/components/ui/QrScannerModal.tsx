@@ -91,6 +91,17 @@ export default function QrScannerModal({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || Capacitor.isNativePlatform()) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        stopWebScanner().finally(() => callbacksRef.current.onClose());
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
   const stopWebScanner = async () => {
     try {
       if (qrRef.current?.isScanning) {
@@ -105,8 +116,15 @@ export default function QrScannerModal({
   if (!isOpen || Capacitor.isNativePlatform()) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center p-6">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center p-6"
+    >
       <button
+        type="button"
+        aria-label="Close scanner"
         onClick={() => {
           stopWebScanner();
           onClose();

@@ -1,6 +1,6 @@
 # Ekwly — System Architecture Overview
 
-> **Status:** Post-Stage 2 Verified State (November 25, 2026)
+> **Status:** Post-Stage 3 Verified State (November 29, 2026)
 > **App ID:** `com.ekwly.app` (`v1.0.0`, `versionCode: 10000`)
 > **Core Constraint:** ₹0 Hosting & Operational Cost Architecture + 60Hz–240Hz Frame-Rate Budget
 
@@ -23,11 +23,11 @@ Ekwly is a cross-platform (Web PWA, Android, iOS) collaborative dining bill-spli
 | Layer                 | Technology & Version                                                                                                                                 | Notes                                                                                                                                                                      |
 | :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Frontend Shell**    | Astro `^7.4.13` (`output: 'static'`) + React `^19.3.1`                                                                                               | `index.astro` mounts `<AppRouter client:only="react"/>`; legal pages are static `.astro` routes                                                                            |
-| **Styling & Motion**  | Tailwind CSS `^4.3.5` (`@tailwindcss/vite`) + Framer Motion `^13.5.1` + Lucide React `^1.77.0`                                                       | CSS custom property tokens in `src/styles/theme.css`                                                                                                                       |
+| **Styling & Motion**  | Tailwind CSS `^4.3.5` (`@tailwindcss/vite`) + Framer Motion `^13.5.1` + Lucide React `^1.79.0`                                                       | CSS custom property tokens in `src/styles/theme.css`                                                                                                                       |
 | **Backend Platform**  | Supabase (`@supabase/supabase-js ^2.119.2`)                                                                                                          | PostgreSQL + Participant-Scoped RLS + Realtime + Auth (Google, Email OTP, Anonymous) + 3 Deno Edge Functions (`scan-receipt`, `create-razorpay-order`, `razorpay-webhook`) |
 | **Native Wrapper**    | Capacitor `^8.6.2` (`android`, `ios`, `app ^8.1.2`, `camera ^8.2.6`, `@capacitor-mlkit/barcode-scanning ^8.2.2`, `@capgo/capacitor-updater ^8.54.2`) | TLS enforced (`cleartext: false`); Android Gradle `8.14.3` / AGP `8.13.0` / SDK `36` / minSdk `24` / JDK `21`; iOS deployment `15.0`                                       |
 | **Exports & QR**      | `jspdf ^4.2.1`, `jspdf-autotable ^5.0.9`, `react-qr-code ^2.2.0`, `html5-qrcode ^2.3.8`                                                              | Dynamic ESM imports for `jspdf` and `html5-qrcode`                                                                                                                         |
-| **Tooling & Testing** | Node `24` (`.nvmrc`), `pnpm` v12, TypeScript `^6.0.3`, Vitest `^5.1.1`, ESLint `10` (`eslint.config.mjs`), `@astrojs/check`, Prettier `^3.10.1`      | 14 unit tests across 3 suites; 0 `astro check` errors/hints; 0 ESLint errors                                                                                               |
+| **Tooling & Testing** | Node `24` (`.nvmrc`), `pnpm` v12, TypeScript `^6.0.3`, Vitest `^5.1.1`, ESLint `10` (`eslint.config.mjs`), `@astrojs/check`, Prettier `^3.10.1`      | 16 unit tests across 3 suites; 0 `astro check` errors/hints; 0 ESLint errors; 0 hook warnings                                                                              |
 
 ---
 
@@ -83,8 +83,8 @@ flowchart TB
 
 ---
 
-## 5. Remaining Planned Engineering Work (Stages 3–5)
+## 5. Remaining Planned Engineering Work (Stages 4–6)
 
-1. **Stage 3 (Reliability & Math):** Fix `mathEngine` edge cases (`AUD-27`), `AppRouter` stale closure & native listener cleanup (`AUD-19`), `ActiveSession` creation race & `'tx-1'` fallback (`AUD-18`), transactional `offlineQueue` & mutation rollbacks (`AUD-07`), `Ledger` auto-settle loop (`AUD-29`), `Home`/`Profile` UX (`AUD-30`), and `LegalLayout`/`privacy.astro` path bugs (`AUD-08`).
-2. **Stage 4 (Native Runtime & Store Compliance):** Native OAuth/OTP deep-link callback handler (`AUD-25`), `@capacitor/filesystem` + `@capacitor/share` native exports (`AUD-28`), and Play Billing / StoreKit 2 IAP (`AUD-09`).
-3. **Stage 5 (Performance, A11y & Maintainability):** SQL indexes & server-side Analytics/Friends RPCs (`AUD-13`, `AUD-22`), WCAG AA polish & Inter font (`AUD-14`, `AUD-31`, `AUD-33`), generated `database.types.ts`, TanStack Query, and monolith decomposition (`AUD-15`).
+1. **Stage 4 (DRY Core, De-AI UI/UX Overhaul & Monolith Breakup):** Centralize duplicated brand paths, balance minimization, entitlements, file export, and QR parsing; bundle Inter font; reset surface hierarchy & Receipt-First Workbench; decompose monolithic components; close WCAG AA accessibility (`AUD-14`, `AUD-31`, `AUD-33`).
+2. **Stage 5 (Shared Trips, Midnight-Safe Outings & Revamped Exports):** Ship `trips` / `trip_members` / `trip_participants` / `trip_secrets` schema with multi-payer Quick Expenses, Dedicated Trip Ledger, day-grouped vs. continuous-stop timelines, and revamped Trip + Single-Bill PDF & Bento Card exports.
+3. **Stage 6 (Native Runtime, Store Compliance & Target Architecture):** Native OAuth/OTP deep-link callback handler (`AUD-25`), `@capacitor/filesystem` + `@capacitor/share` native exports (`AUD-28`), Play Billing / StoreKit 2 IAP (`AUD-09`), SQL indexes & Analytics/Friends RPCs (`AUD-13`, `AUD-22`), generated `database.types.ts`, and TanStack Query (`AUD-15`).

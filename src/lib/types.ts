@@ -38,7 +38,9 @@ export interface GlobalSummary {
   discountMode: 'pre-tax' | 'post-tax';
   subTotal: number;
   taxBreakdown: Record<string, number>;
+  totalTax: number;
   serviceCharge: number;
+  grossTotal: number;
   roundOff: number;
   grandTotal: number;
 }
@@ -46,6 +48,23 @@ export interface GlobalSummary {
 export interface CalculationResult {
   individualBreakdowns: Record<string, IndividualBreakdown>;
   globalSummary: GlobalSummary;
+}
+
+export interface BalanceParticipant {
+  key: string;
+  name: string;
+  userId?: string | null;
+  balance: number;
+}
+
+export interface MinimizedTransfer {
+  fromKey: string;
+  fromName: string;
+  fromUserId: string | null;
+  toKey: string;
+  toName: string;
+  toUserId: string | null;
+  amount: number;
 }
 
 export interface Transaction {

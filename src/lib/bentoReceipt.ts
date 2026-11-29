@@ -1,84 +1,13 @@
 import type { CalculationResult, IndividualBreakdown } from './types';
 import { utils, showToast } from './utils';
-import { EKWLY_E_PATH } from '../components/ui/BrandLoader';
-
-const KWLY_SVG_PATHS = [
-  'M 14 12 L 14 74',
-  'M 46 34 L 18 53 L 48 74',
-  'M 70 34 L 83 74 L 99 44 L 115 74 L 128 34',
-  'M 152 12 L 152 65 Q 152 74 162 74',
-  'M 182 34 L 200 68',
-  'M 220 34 L 195 83 Q 190 91 179 89',
-];
+import { drawBrandWordmarkOnCanvas, loadSvgElementAsImage } from './brandCanvas';
+import { exportOrShareBlob } from './fileExport';
 
 export interface CreditorQrEntry {
   creditorName: string;
   upiId: string;
   totalReceivable: number;
   qrSvgElement?: SVGElement | null;
-}
-
-function drawBrandWordmarkOnCanvas(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  scale: number
-) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  const ePath = new Path2D(EKWLY_E_PATH);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill(ePath);
-
-  ctx.fillStyle = '#0080FF';
-  ctx.beginPath();
-  ctx.roundRect(37.63, 25.15, 40.63, 13.9, 6);
-  ctx.fill();
-
-  ctx.fillStyle = '#38BDF8';
-  ctx.beginPath();
-  ctx.roundRect(37.63, 60.95, 40.63, 13.9, 6);
-  ctx.fill();
-
-  ctx.save();
-  ctx.translate(91.25, 4.09);
-  ctx.scale(1.09, 1.09);
-  ctx.strokeStyle = '#93C5FD';
-  ctx.lineWidth = 15;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const d of KWLY_SVG_PATHS) {
-    ctx.stroke(new Path2D(d));
-  }
-  ctx.restore();
-  ctx.restore();
-}
-
-function loadSvgElementAsImage(
-  svgEl: SVGElement | null | undefined
-): Promise<HTMLImageElement | null> {
-  if (!svgEl) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    try {
-      const xml = new XMLSerializer().serializeToString(svgEl);
-      const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        resolve(img);
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        resolve(null);
-      };
-      img.src = url;
-    } catch {
-      resolve(null);
-    }
-  });
 }
 
 /**
@@ -247,7 +176,7 @@ export async function exportBentoReceiptImage(params: {
     ctx.fillStyle = '#38BDF8';
     ctx.font = '800 20px monospace';
     ctx.textAlign = 'right';
-    ctx.fillText('★ OFFICIAL BILL SPLIT ★', sheetX + sheetW - 52, sheetY + 76);
+    ctx.fillText('ITEMIZED BILL SPLIT', sheetX + sheetW - 52, sheetY + 76);
 
     ctx.fillStyle = '#94A3B8';
     ctx.font = '700 21px monospace';
@@ -288,12 +217,11 @@ export async function exportBentoReceiptImage(params: {
     ctx.font = '900 72px Inter, system-ui, sans-serif';
     ctx.fillText(utils.formatMoney(gs.grandTotal), sheetX + 88, heroY + 136);
 
-    const totalTax = Object.values(gs.taxBreakdown).reduce((a, b) => a + b, 0);
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = '600 21px monospace';
     const metaPills = [
       `Base: ${utils.formatMoney(gs.subTotal)}`,
-      `Tax: ${utils.formatMoney(totalTax)}`,
+      `Tax: ${utils.formatMoney(gs.totalTax)}`,
       ...(gs.serviceCharge > 0 ? [`S.C.: ${utils.formatMoney(gs.serviceCharge)}`] : []),
       ...(gs.discountAmount > 0 ? [`Saved: -${utils.formatMoney(gs.discountAmount)}`] : []),
     ].join('  •  ');
@@ -424,32 +352,16 @@ export async function exportBentoReceiptImage(params: {
     const blob: Blob | null = await new Promise((res) => canvas.toBlob(res, 'image/png'));
     if (!blob) throw new Error('Failed to encode Receipt PNG');
 
-    if (
-      mode === 'share' &&
-      typeof navigator !== 'undefined' &&
-      typeof navigator.canShare === 'function'
-    ) {
-      const file = new File([blob], fileName, { type: 'image/png' });
-      if (navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({
-            title: titleText,
-            text: `Here is our itemized bill split for ${titleText} on Ekwly!`,
-            files: [file],
-          });
-          showToast('Receipt Image shared!', 'success');
-          return;
-        } catch (err: any) {
-          if (err?.name === 'AbortError') return;
-        }
-      }
-    }
-
-    const a = document.createElement('a');
-    a.download = fileName;
-    a.href = URL.createObjectURL(blob);
-    a.click();
-    showToast('Receipt Image saved to device!', 'success');
+    await exportOrShareBlob({
+      blob,
+      fileName,
+      mimeType: 'image/png',
+      mode,
+      title: titleText,
+      text: `Itemized bill split for ${titleText} on Ekwly.`,
+      shareToast: 'Receipt image shared!',
+      downloadToast: 'Receipt image saved to device!',
+    });
   } catch (err: any) {
     if (err?.name === 'AbortError') return;
     console.error(err);
@@ -527,7 +439,7 @@ export async function exportPersonalNudgeImage(params: {
     ctx.font = '800 20px monospace';
     ctx.textAlign = 'right';
     ctx.fillText(
-      isReminder ? '★ FRIENDLY PAYMENT REMINDER ★' : '★ PERSONAL SETTLEMENT TICKET ★',
+      isReminder ? 'PAYMENT REMINDER' : 'PERSONAL SETTLEMENT',
       sheetX + sheetW - 52,
       sheetY + 76
     );
@@ -658,8 +570,8 @@ export async function exportPersonalNudgeImage(params: {
     const formattedAmt = `₹${amount.toFixed(2)}`;
     const contextStr = venueName ? ` at *${venueName}*` : '';
     let shareMessage = isReminder
-      ? `Hey ${debtorName}! 👋 Friendly reminder regarding your pending balance of *${formattedAmt}*${contextStr} owed to ${creditorName} on Ekwly.`
-      : `Hey ${debtorName}! 👋 Here is the bill split${contextStr} on Ekwly. Your exact share is *${formattedAmt}* (payable to ${creditorName}).`;
+      ? `Hi ${debtorName}, friendly reminder regarding your pending balance of *${formattedAmt}*${contextStr} owed to ${creditorName} on Ekwly.`
+      : `Hi ${debtorName}, here is the bill split${contextStr} on Ekwly. Your exact share is *${formattedAmt}* (payable to ${creditorName}).`;
 
     if (upiId) {
       const upiLink = utils.buildUpiUrl({
@@ -671,30 +583,19 @@ export async function exportPersonalNudgeImage(params: {
       shareMessage += `\n\nScan the UPI QR on the attached card or tap to pay (${upiId}):\n${upiLink}`;
     }
 
-    if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function') {
-      const file = new File([blob], fileName, { type: 'image/png' });
-      if (navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({
-            title: isReminder
-              ? `Friendly Reminder: ${formattedAmt} (${creditorName})`
-              : `Bill Split: ${formattedAmt} (${creditorName})`,
-            text: shareMessage,
-            files: [file],
-          });
-          return;
-        } catch (err: any) {
-          if (err?.name === 'AbortError') return;
-        }
-      }
+    const outcome = await exportOrShareBlob({
+      blob,
+      fileName,
+      mimeType: 'image/png',
+      mode: 'share',
+      title: isReminder
+        ? `Payment Reminder: ${formattedAmt} (${creditorName})`
+        : `Bill Split: ${formattedAmt} (${creditorName})`,
+      text: shareMessage,
+    });
+    if (outcome === 'downloaded') {
+      window.open(fallbackWhatsappUrl, '_blank', 'noopener,noreferrer');
     }
-
-    // Fallback on desktop: download card and open WhatsApp web link
-    const a = document.createElement('a');
-    a.download = fileName;
-    a.href = URL.createObjectURL(blob);
-    a.click();
-    window.open(fallbackWhatsappUrl, '_blank', 'noopener,noreferrer');
   } catch (err: any) {
     if (err?.name === 'AbortError') return;
     window.open(fallbackWhatsappUrl, '_blank', 'noopener,noreferrer');

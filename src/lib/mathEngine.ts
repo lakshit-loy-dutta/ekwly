@@ -6,6 +6,8 @@ import type {
   IndividualBreakdown,
   CalculationResult,
   Transaction,
+  BalanceParticipant,
+  MinimizedTransfer,
 } from './types';
 import type { DBMember } from './useSession';
 
@@ -209,7 +211,9 @@ export const mathEngine = {
       discountMode,
       subTotal: 0,
       taxBreakdown: {},
+      totalTax: 0,
       serviceCharge: 0,
+      grossTotal: 0,
       roundOff: 0,
       grandTotal: 0,
     };
@@ -268,10 +272,10 @@ export const mathEngine = {
       globalSummary.serviceCharge += breakdown.itemSC;
     });
 
-    const grossTotal =
-      globalSummary.subTotal +
-      globalSummary.serviceCharge +
-      Object.values(globalSummary.taxBreakdown).reduce((a, b) => a + b, 0);
+    const rawTotalTax = Object.values(globalSummary.taxBreakdown).reduce((a, b) => a + b, 0);
+    const grossTotal = globalSummary.subTotal + globalSummary.serviceCharge + rawTotalTax;
+    globalSummary.totalTax = utils.round2(rawTotalTax);
+    globalSummary.grossTotal = utils.round2(grossTotal);
 
     // Step 4: Post-Tax Bill/Coupon Discount
     let postTaxDiscount = 0;
@@ -374,38 +378,64 @@ export const mathEngine = {
     return { individualBreakdowns, globalSummary };
   },
 
-  generateTransactions: (members: DBMember[], breakdowns: Record<string, IndividualBreakdown>) => {
-    const balances = members.map((m) => ({
-      ...m,
-      balance:
-        (m.paid_amount || 0) - (breakdowns[m.id]?.totalOwed ?? breakdowns[m.name]?.totalOwed ?? 0),
-    }));
-    const debtors = balances.filter((b) => b.balance < -0.01).sort((a, b) => a.balance - b.balance);
-    const creditors = balances
-      .filter((b) => b.balance > 0.01)
+  /**
+   * Greedy minimum-transfer solver shared by single bills, Splitwise imports, and Trips/Outings.
+   */
+  minimizeBalances: (entries: BalanceParticipant[], epsilon = 0.01): MinimizedTransfer[] => {
+    const debtors = entries
+      .filter((b) => b.balance < -epsilon)
+      .map((b) => ({ ...b }))
+      .sort((a, b) => a.balance - b.balance);
+    const creditors = entries
+      .filter((b) => b.balance > epsilon)
+      .map((b) => ({ ...b }))
       .sort((a, b) => b.balance - a.balance);
 
-    const transactions: Transaction[] = [];
+    const transfers: MinimizedTransfer[] = [];
     let d = 0;
     let c = 0;
 
     while (d < debtors.length && c < creditors.length) {
       const debtor = debtors[d];
       const creditor = creditors[c];
-      const amount = Math.min(-debtor.balance, creditor.balance);
-      transactions.push({
-        creditor_id: creditor.user_id || null,
-        creditor_name: creditor.name,
-        debtor_id: debtor.user_id || null,
-        debtor_name: debtor.name,
-        amount: utils.round2(amount),
-      });
-      debtors[d].balance += amount;
-      creditors[c].balance -= amount;
-      if (Math.abs(debtors[d].balance) < 0.01) d++;
-      if (Math.abs(creditors[c].balance) < 0.01) c++;
+      const rawAmount = Math.min(-debtor.balance, creditor.balance);
+      const amount = utils.round2(rawAmount);
+      if (amount > epsilon) {
+        transfers.push({
+          fromKey: debtor.key,
+          fromName: debtor.name,
+          fromUserId: debtor.userId ?? null,
+          toKey: creditor.key,
+          toName: creditor.name,
+          toUserId: creditor.userId ?? null,
+          amount,
+        });
+      }
+      debtor.balance += rawAmount;
+      creditor.balance -= rawAmount;
+      if (Math.abs(debtor.balance) <= epsilon) d++;
+      if (Math.abs(creditor.balance) <= epsilon) c++;
     }
 
-    return transactions;
+    return transfers;
+  },
+  generateTransactions: (
+    members: DBMember[],
+    breakdowns: Record<string, IndividualBreakdown>
+  ): Transaction[] => {
+    const entries: BalanceParticipant[] = members.map((m) => ({
+      key: m.id,
+      name: m.name,
+      userId: m.user_id || null,
+      balance:
+        (m.paid_amount || 0) - (breakdowns[m.id]?.totalOwed ?? breakdowns[m.name]?.totalOwed ?? 0),
+    }));
+    return mathEngine.minimizeBalances(entries).map((t) => ({
+      creditor_id: t.toUserId,
+      creditor_name: t.toName,
+      debtor_id: t.fromUserId,
+      debtor_name: t.fromName,
+      amount: t.amount,
+    }));
   },
 };

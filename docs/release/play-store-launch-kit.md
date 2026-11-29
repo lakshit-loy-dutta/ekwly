@@ -1,6 +1,6 @@
 # Ekwly — Google Play Store Launch, ASO & Compliance Kit
 
-> **Release Target:** `1.0.0` (`versionCode: 1`) | **Application ID:** `com.ekwly.app`
+> **Release Target:** `1.0.0` (`versionCode: 10000`) | **Application ID:** `com.ekwly.app`
 > **Category:** Finance / Tools | **Pricing:** Free (Optional Pro Upgrades)
 
 ---
@@ -9,11 +9,11 @@
 
 Do **not** submit to Google Play or Apple App Store until these verified audit items are closed:
 
-- [ ] **`AUD-09` (Store Payments Policy):** Remove the `mailto:` upgrade detour in `src/lib/razorpay.ts` on Capacitor builds (integrate Google Play Billing / StoreKit 2, or hide native upgrade purchase buttons until IAP is live).
-- [ ] **`AUD-25` (Native OAuth & Magic Links):** Configure `com.ekwly.app://auth-callback` in `AndroidManifest.xml`, `Info.plist`, and Supabase `additional_redirect_urls` so sign-in returns to the native app.
-- [ ] **`AUD-06` (Account Deletion Disclosure Accuracy):** Change `sessions.host_id` FK from `ON DELETE CASCADE` to `ON DELETE SET NULL` so shared session math stays intact as promised in `delete-account.astro`.
-- [ ] **`AUD-10` & `AUD-16` (Native Stability & Signing):** Remove hardcoded keystore password fallback `'ekwlyRelease2026!'`, fix Android `WindowInsetsCompat.CONSUMED` keyboard handling in `MainActivity.java`, fix OTA bundle base path, and gate Workbox SW off native builds (`AUD-26`).
-- [ ] **`AUD-01`–`AUD-04` & `AUD-24` (Security & API Abuse):** Harden RLS, `razorpay-webhook`, `protect_profile_billing_columns`, `prune_stale_data`, and `scan-receipt`.
+- [ ] **`AUD-09` (Store Payments Policy):** `mailto:` upgrade detour removed in Stage 1C; integrate Google Play Billing / StoreKit 2 (or keep native purchase CTAs gated) before launch. _(Stage 6)_
+- [ ] **`AUD-25` (Native OAuth & Magic Links):** Manifest/Info.plist schemes patched in `configure-native.mjs`; wire Supabase `additional_redirect_urls` + `@capacitor/browser` PKCE callback handler. _(Stage 6)_
+- [x] **`AUD-06` (Account Deletion Disclosure Accuracy):** Changed `sessions.host_id` FK from `ON DELETE CASCADE` to `ON DELETE SET NULL` so shared session math stays intact as promised in `delete-account.astro`. _(Stage 2)_
+- [x] **`AUD-10` (Keystore/Insets) & `AUD-16`/`AUD-26` (OTA & SW Isolation):** Removed hardcoded keystore fallback, fixed Android cutout + IME insets in `MainActivity.java`, split Capacitor root `/` OTA bundle, and gated Workbox SW off native builds. _(Stage 1B/1D; physical device verification in Stage 6)_
+- [x] **`AUD-01`–`AUD-04` & `AUD-24` (Security & API Abuse):** Hardened participant-scoped RLS, `create-razorpay-order` + idempotent `razorpay-webhook`, `protect_profile_billing_columns`, `prune_stale_data`, and `gemini-4-hydrogen` `scan-receipt`. _(Stages 1–2)_
 
 ---
 

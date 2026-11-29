@@ -318,7 +318,36 @@ describe('Universal Tax & Settlement Engine', () => {
     });
     expect(result.globalSummary.serviceCharge).toBe(0);
     expect(result.globalSummary.grandTotal).toBe(525);
+    expect(result.globalSummary.totalTax).toBe(25);
+    expect(result.globalSummary.grossTotal).toBe(525);
     expect(result.individualBreakdowns['m1'].totalOwed).toBe(262.5);
     expect(result.individualBreakdowns['m2'].totalOwed).toBe(0);
+  });
+  it('minimizes multi-party balances into the fewest settlement transfers', () => {
+    const transfers = mathEngine.minimizeBalances([
+      { key: 'u1', name: 'Alice', userId: 'u1', balance: 1500 },
+      { key: 'u2', name: 'Bob', userId: 'u2', balance: -900 },
+      { key: 'u3', name: 'Charlie', userId: null, balance: -600 },
+    ]);
+    expect(transfers).toEqual([
+      {
+        fromKey: 'u2',
+        fromName: 'Bob',
+        fromUserId: 'u2',
+        toKey: 'u1',
+        toName: 'Alice',
+        toUserId: 'u1',
+        amount: 900,
+      },
+      {
+        fromKey: 'u3',
+        fromName: 'Charlie',
+        fromUserId: null,
+        toKey: 'u1',
+        toName: 'Alice',
+        toUserId: 'u1',
+        amount: 600,
+      },
+    ]);
   });
 });

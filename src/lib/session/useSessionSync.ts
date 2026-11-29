@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../supabase';
 import { processOfflineQueue } from './offlineQueue';
+import { utils } from '../utils';
 import type { BillItem, TaxPreset } from '../types';
 import type { DBMember, DBClaim, SessionRules } from '../useSession';
 
@@ -33,11 +34,7 @@ function mapDbSessionRules(sessionRow: any): SessionRules {
   return {
     venueName: sessionRow.venue_name || '',
     isScApplicable: Boolean(sessionRow.is_sc_applicable),
-    serviceChargeRate: Number(
-      (sessionRow.service_charge_rate || 0) >= 0.5
-        ? sessionRow.service_charge_rate / 100
-        : sessionRow.service_charge_rate || 0
-    ),
+    serviceChargeRate: utils.normalizeScRate(sessionRow.service_charge_rate),
     scTaxPresetId: sessionRow.sc_tax_preset_id || 'inherit',
     discountType: rawType,
     discountValue: rawVal,

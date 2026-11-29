@@ -1,16 +1,10 @@
+import { useId } from 'react';
 import { motion } from 'framer-motion';
+import { EKWLY_E_PATH, KWLY_SVG_PATHS } from '../../lib/brandPaths';
 
+export { EKWLY_E_PATH };
 export type LoaderState = 'lockin' | 'equalizer' | 'scan' | 'loading' | 'scanning' | 'success';
 export type BrandSurface = 'auto' | 'dark' | 'light' | 'mono-white' | 'mono-black';
-
-/**
- * Locked v3 Master Geometry Constants (100x100 Coordinate Grid):
- * T = 13.90 | H = 85.50 | W = 76.50 | g = 4.00 | s = 8.50
- * Outer R = 12.00 | Inner Fillet = 7.00 | Tip R = 6.00
- * Mid Arm = 66% (xMidRight = 68.15) | '=' Ext = -10 (xEqStart = 37.63, eqWidth = 40.63)
- */
-export const EKWLY_E_PATH =
-  'M 23.75 7.25 L 82.25 7.25 A 6.00 6.00 0 0 1 88.25 13.25 L 88.25 15.15 A 6.00 6.00 0 0 1 82.25 21.15 L 36.13 21.15 A 7.00 7.00 0 0 0 29.13 28.15 L 29.13 36.05 A 7.00 7.00 0 0 0 36.13 43.05 L 62.15 43.05 A 6.00 6.00 0 0 1 68.15 49.05 L 68.15 50.95 A 6.00 6.00 0 0 1 62.15 56.95 L 36.13 56.95 A 7.00 7.00 0 0 0 29.13 63.95 L 29.13 71.85 A 7.00 7.00 0 0 0 36.13 78.85 L 82.25 78.85 A 6.00 6.00 0 0 1 88.25 84.85 L 88.25 86.75 A 6.00 6.00 0 0 1 82.25 92.75 L 23.75 92.75 A 12.00 12.00 0 0 1 11.75 80.75 L 11.75 19.25 A 12.00 12.00 0 0 1 23.75 7.25 Z';
 
 function resolveColors(surface: BrandSurface, boxed: boolean) {
   if (surface === 'mono-white') {
@@ -50,6 +44,7 @@ export function BrandLogo({
   surface = 'auto',
   className = '',
 }: LogoProps) {
+  const gradId = useId();
   const colors = resolveColors(surface, boxed);
 
   return (
@@ -66,7 +61,7 @@ export function BrandLogo({
         <>
           <defs>
             <linearGradient
-              id="ekwly-v3-bg"
+              id={gradId}
               x1="0"
               y1="0"
               x2="100"
@@ -83,7 +78,7 @@ export function BrandLogo({
             width="96"
             height="96"
             rx="24"
-            fill="url(#ekwly-v3-bg)"
+            fill={`url(#${gradId})`}
             stroke="#1E3A5F"
             strokeWidth="2"
           />
@@ -135,16 +130,9 @@ export function BrandWordmark({ height = 30, surface = 'auto', className = '' }:
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        {/* k */}
-        <path d="M 14 12 L 14 74" />
-        <path d="M 46 34 L 18 53 L 48 74" />
-        {/* w */}
-        <path d="M 70 34 L 83 74 L 99 44 L 115 74 L 128 34" />
-        {/* l */}
-        <path d="M 152 12 L 152 65 Q 152 74 162 74" />
-        {/* y */}
-        <path d="M 182 34 L 200 68" />
-        <path d="M 220 34 L 195 83 Q 190 91 179 89" />
+        {KWLY_SVG_PATHS.map((d, idx) => (
+          <path key={idx} d={d} />
+        ))}
       </g>
     </svg>
   );

@@ -1,6 +1,6 @@
 # Ekwly — Design System, Surface Hierarchy & Accessibility Spec
 
-> **Design Philosophy:** "Tactile Financial Equilibrium" — Precision OLED dark-slate fintech aesthetics paired with skeuomorphic thermal receipt tactility.
+> **Design Philosophy:** "Restrained Financial Precision" — Clean, calm fintech clarity (Wise / Linear discipline) paired with skeuomorphic thermal receipt tactility. Zero AI-template clichés.
 > **Target Platforms:** Web PWA, Android Native (Capacitor 8), iOS Native (Capacitor 8).
 
 ---
@@ -23,11 +23,18 @@
 
 ---
 
-## 2. 3-Tier Glassmorphic System (`src/styles/components.css`)
+## 2. Surface Hierarchy & Anti-Slop Rules (`src/styles/components.css`)
 
-1. **Tier 1 — `.glass-chrome`:** True `backdrop-filter: blur(20px) saturate(180%)` reserved for the sticky top header (`AppRouter.tsx`).
-2. **Tier 2 — `.glass-dock`:** Elevated floating capsule (`backdrop-filter: blur(22px) saturate(190%)`) for `<BottomDock/>` and the floating session CTA bar.
-3. **Tier 3 — `.glass-card`:** Optical frosted linear gradient + `1px` specular inset highlight with `0ms` blur cost for scrolling Bento cards.
+1. **Tier 1 — `.glass-chrome`:** True `backdrop-filter: blur(20px) saturate(180%)` reserved strictly for the sticky top header (`AppRouter.tsx`).
+2. **Tier 2 — `.glass-dock`:** Elevated floating capsule (`backdrop-filter: blur(22px) saturate(190%)`) reserved strictly for `<BottomDock/>` and the floating session/trip action bar.
+3. **Tier 3 — Architectural Surfaces (`.surface-card`):** Scrolling cards use solid `--bg-surface` on `--bg-page` with sharp `1px` `--border` hairlines and restrained shadow depth (no translucent gradients on scrolling cards).
+4. **Banned Visual Clichés (Enforced in Stage 4):**
+   - **No dotted wallpaper backgrounds:** Remove `.bg-grid-pattern` from all pages and views.
+   - **No infinite shine sweeps:** Remove `.premium-gradient-card::before` `@keyframes shine`.
+   - **No `<Sparkles/>` spam:** Reserve Lucide `Sparkles` strictly for the AI Magic Bill Scanner — never on squads, share buttons, Pro badges, or filters.
+   - **No identical centered icon-in-circle page headers:** Top-level views (`Ledger`, `Friends`, `Analytics`, `Lobby`, `Profile`) use compact, left-aligned editorial headers (`title` + concise subtitle + right-aligned action) so real data sits above the fold.
+   - **Restrained typography:** Bundle `@fontsource-variable/inter`; avoid shouting `text-[0.65rem] font-extrabold uppercase tracking-widest` labels everywhere in favor of clear sentence-case hierarchy (`text-xs font-semibold text-muted` / `text-sm font-semibold text-main`).
+   - **No novelty receipt text or inline emojis:** Remove `"★ LIVE BILL SPLIT ★"` / `"★ OFFICIAL BILL SPLIT ★"` and inline emojis (`💡`, `👋`) in UI chrome.
 
 ---
 
@@ -41,18 +48,16 @@
 
 ---
 
-## 4. Thermal Receipt & Shareable Ticket Specifications
+## 4. Receipt-First Workbench & Shareable Export Specifications
 
-- **In-App Live Receipt (`ReceiptWorkbench.tsx`):** `<ThermalReceiptSawtooth/>` (32 teeth with `-1px` overlap into `.pos-receipt`), compact `select.receipt-select` (`height: 26px`), 1-tap `[All]` + member avatar pills, and expandable fractional stepper.
-- **Shareable Receipt & 1-on-1 Nudge PNGs (`src/lib/bentoReceipt.ts`):** Theme-independent dark slate ticket (`#152238 -> #111C2E` over `#070D19`, 28 sawtooth teeth, perforated side notches) embedding scannable UPI QRs for every unsettled creditor (full card) or exact debtor amount (personal nudge).
-- **PDF Statements (`src/lib/pdf.ts`):** Vector-rendered `[E=]kwly` header, Master Bill Breakdown, right-aligned Accounting Summary, Payments to Restaurant, Settlement Transactions with embedded UPI QR cards, and page-break-safe Individual Settlements.
+- **Receipt-First Workbench (Stage 4B):** Top compact context strip (Venue input + horizontal People strip; `Live Sync` moved inside Invite QR sheet), thermal receipt visible immediately above the fold (empty state offers calm `Scan paper bill` + `+ Add item` actions), single source of truth for Taxes / Service Charge / Discounts directly inside the tappable receipt summary footer, and bottom dock with rolling Grand Total + `Scan` / `+ Item` / `Settle` controls.
+- **Shareable Single-Bill, Nudge & Trip Bento PNGs (`src/lib/bentoReceipt.ts`):** Theme-independent dark slate sawtooth ticket (`#152238 -> #111C2E` over `#070D19`, 28 teeth, perforated notches) embedding scannable UPI QRs for unsettled creditors. Stage 5B adds `exportTripBentoCard` summarizing Total Trip Spend, average per person, stops/categories, net balances, and consolidated transfers.
+- **PDF Statements (`src/lib/pdf.ts`):** Crisp vector `[E=]kwly` header, Master Bill Breakdown, right-aligned Accounting Summary, Payments to Restaurant, Settlement Transactions with embedded UPI QR cards, and page-break-safe Individual Settlements. Stage 5B adds `exportTripToPDF` (Page 1: Executive Summary, Member Contribution Table, Consolidated Settlements + UPI QRs; Page 2+: Day-grouped or Continuous Stop breakdown).
 
 ---
 
-## 5. Known Design & Accessibility Gaps (Scheduled for Stage 5)
+## 5. Active Design & Accessibility Targets (Scheduled for Stage 4A–4B)
 
-- **Font Loading (`AUD-33`):** `base.css` declares `'Inter', sans-serif`, but Inter is not yet bundled (`@fontsource-variable/inter` or `system-ui` fallback needed).
-- **Viewport Zoom (`AUD-31`):** `index.astro` currently sets `maximum-scale=1, user-scalable=0` (must be removed for WCAG 1.4.4).
-- **Layout-Thrashing Shine (`AUD-31`):** `.premium-gradient-card::before` currently animates `left` infinitely instead of `transform: translateX(...)` with `prefers-reduced-motion` suppression.
-- **Dialog & Control Accessibility (`AUD-14`, `AUD-31`):** `BottomSheet`, `SpotlightTour`, and `QrScannerModal` need `role="dialog"`, `aria-modal`, `Escape` dismissal, and focus trapping; `showToast` needs `aria-live="polite"`; clickable `<div>` cards with nested `<button>`s in `Home.tsx`, `Friends.tsx`, and `ReceiptWorkbench.tsx` need semantic cleanup; `SpotlightTour.tsx` has an inline `💡` emoji to replace with Lucide `Lightbulb`.
-- **Responsive Form Stacking:** `ReceiptWorkbench.tsx` currently uses `col-span-6` for Quantity/Price on mobile (consider `col-span-12 sm:col-span-5` for accessibility text scaling).
+- **Font Loading (`AUD-33`):** Bundle `@fontsource-variable/inter` and unify `ekwly_theme` across legal pages.
+- **Viewport Zoom & Motion (`AUD-31`, `AUD-14`):** Remove `maximum-scale=1, user-scalable=0` in `index.astro`, wrap app in `<MotionConfig reducedMotion="user">`, and remove `.premium-gradient-card::before` shine.
+- **Dialog & Control Accessibility (`AUD-14`, `AUD-31`):** Add `role="dialog"`, `aria-modal`, `Escape` dismissal, and focus handling to `BottomSheet`, `SpotlightTour`, and `QrScannerModal`; add `aria-live="polite"` to `showToast`; use `useId()` in `BrandLogo`; fix clickable `<div>` cards with nested `<button>`s; replace inline `💡` in `SpotlightTour.tsx` with Lucide `Lightbulb`.

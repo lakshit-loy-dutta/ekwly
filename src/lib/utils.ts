@@ -1,6 +1,10 @@
 import type { GlobalLedgerRow, NettedBalanceRow, SavedSquad, FriendDossierStats } from './types';
 
 const SQUADS_STORAGE_PREFIX = 'ekwly_squads_';
+export type ParsedEkwlyQr =
+  | { type: 'session'; sessionId: string; pin: string | null }
+  | { type: 'trip'; tripId: string; pin: string | null }
+  | { type: 'friend'; friendId: string };
 
 export const utils = {
   round2: (num: number) => Math.round((num + Number.EPSILON) * 100) / 100,
@@ -68,6 +72,31 @@ export const utils = {
     const base = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
     const clean = subpath.startsWith('/') ? subpath.slice(1) : subpath;
     return `${base}/${clean}`;
+  },
+
+  normalizeScRate: (raw: number | string | null | undefined): number => {
+    const num = Number(raw || 0);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    return num >= 0.5 ? num / 100 : num;
+  },
+
+  parseEkwlyQr: (rawText: string): ParsedEkwlyQr | null => {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) return null;
+    let params: URLSearchParams;
+    try {
+      params = new URL(trimmed).searchParams;
+    } catch {
+      const query = trimmed.includes('?') ? trimmed.split('?')[1] : trimmed;
+      params = new URLSearchParams(query);
+    }
+    const friendId = params.get('add_friend')?.trim();
+    if (friendId) return { type: 'friend', friendId };
+    const tripId = params.get('t')?.trim();
+    if (tripId) return { type: 'trip', tripId, pin: params.get('p')?.trim() || null };
+    const sessionId = params.get('s')?.trim();
+    if (sessionId) return { type: 'session', sessionId, pin: params.get('p')?.trim() || null };
+    return null;
   },
 
   getSplitNames: (name: string) => {
@@ -334,6 +363,8 @@ export const showToast = (message: string, type: 'default' | 'error' | 'success'
   if (!container) {
     container = document.createElement('div');
     container.id = 'toast-container';
+    container.setAttribute('role', 'status');
+    container.setAttribute('aria-live', 'polite');
     container.style.cssText =
       'position: fixed; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 99999; display: flex; flex-direction: column; gap: 8px; width: 90%; max-width: 400px; pointer-events: none;';
     document.body.appendChild(container);

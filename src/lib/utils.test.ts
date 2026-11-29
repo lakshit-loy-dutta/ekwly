@@ -143,4 +143,25 @@ describe('Calculation Utilities', () => {
     expect(stats.favoriteVenue?.toLowerCase()).toBe('toit brewpub');
     expect(stats.recentSessions[0].id).toBe('s3');
   });
+  it('normalizes service charge percentages and decimals consistently', () => {
+    expect(utils.normalizeScRate(10)).toBe(0.1);
+    expect(utils.normalizeScRate(0.1)).toBe(0.1);
+    expect(utils.normalizeScRate(5)).toBe(0.05);
+    expect(utils.normalizeScRate(-5)).toBe(0);
+    expect(utils.normalizeScRate(null)).toBe(0);
+  });
+  it('parses room, trip, and friend Ekwly QR URLs', () => {
+    expect(utils.parseEkwlyQr('https://example.com/ekwly/?s=abc123&p=4821')).toEqual({
+      type: 'session',
+      sessionId: 'abc123',
+      pin: '4821',
+    });
+    expect(utils.parseEkwlyQr('https://example.com/ekwly/?t=trip9&p=1122')).toEqual({
+      type: 'trip',
+      tripId: 'trip9',
+      pin: '1122',
+    });
+    expect(utils.parseEkwlyQr('?add_friend=u-42')).toEqual({ type: 'friend', friendId: 'u-42' });
+    expect(utils.parseEkwlyQr('not-a-valid-qr')).toBeNull();
+  });
 });

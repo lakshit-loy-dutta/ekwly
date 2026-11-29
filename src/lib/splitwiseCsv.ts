@@ -1,4 +1,5 @@
 import { utils } from './utils';
+import { mathEngine } from './mathEngine';
 
 export interface SplitwiseParseResult {
   people: string[];
@@ -97,47 +98,29 @@ export const splitwiseCsv = {
    * only the transactions involving the selected `selfName`.
    */
   extractUserDebts(netBalances: Record<string, number>, selfName: string): ImportedDebtRow[] {
-    const debtors = Object.entries(netBalances)
-      .filter(([, bal]) => bal < -0.01)
-      .map(([name, bal]) => ({ name, balance: bal }))
-      .sort((a, b) => a.balance - b.balance);
-
-    const creditors = Object.entries(netBalances)
-      .filter(([, bal]) => bal > 0.01)
-      .map(([name, bal]) => ({ name, balance: bal }))
-      .sort((a, b) => b.balance - a.balance);
+    const entries = Object.entries(netBalances).map(([name, balance]) => ({
+      key: name,
+      name,
+      balance,
+    }));
+    const transfers = mathEngine.minimizeBalances(entries);
 
     const userDebts: ImportedDebtRow[] = [];
-    let d = 0;
-    let c = 0;
-
-    while (d < debtors.length && c < creditors.length) {
-      const debtor = debtors[d];
-      const creditor = creditors[c];
-      const amount = utils.round2(Math.min(-debtor.balance, creditor.balance));
-
-      if (amount > 0.01) {
-        if (creditor.name === selfName && debtor.name !== selfName) {
-          userDebts.push({
-            counterpartyName: debtor.name,
-            direction: 'owed_to_me',
-            amount,
-          });
-        } else if (debtor.name === selfName && creditor.name !== selfName) {
-          userDebts.push({
-            counterpartyName: creditor.name,
-            direction: 'i_owe',
-            amount,
-          });
-        }
+    for (const t of transfers) {
+      if (t.toName === selfName && t.fromName !== selfName) {
+        userDebts.push({
+          counterpartyName: t.fromName,
+          direction: 'owed_to_me',
+          amount: t.amount,
+        });
+      } else if (t.fromName === selfName && t.toName !== selfName) {
+        userDebts.push({
+          counterpartyName: t.toName,
+          direction: 'i_owe',
+          amount: t.amount,
+        });
       }
-
-      debtor.balance += amount;
-      creditor.balance -= amount;
-      if (Math.abs(debtor.balance) < 0.01) d++;
-      if (Math.abs(creditor.balance) < 0.01) c++;
     }
-
     return userDebts;
   },
 };

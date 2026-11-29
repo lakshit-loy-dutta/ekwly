@@ -1,6 +1,6 @@
 # Ekwly — Database Schema, Views, Triggers & RLS Model
 
-> **Source of Truth:** Verified against live export `4-supabase-audit.sql` (Post-Stage 2, November 25, 2026).
+> **Source of Truth:** Verified against live production schema (Post-Stage 3, November 29, 2026).
 
 ---
 
@@ -36,6 +36,10 @@
   - `create_session_room(p_id, p_pin, p_name)` — atomic session, secret, host participant, host member, and default tax presets creation.
   - `join_session_with_pin(p_session_id, p_pin)` (and alias `verify_session_pin`) — re-admits enrolled participants or verifies `session_secrets.pin` and enrolls caller.
   - `get_host_session_pin(p_session_id)` — returns PIN strictly if `host_id = auth.uid()`.
+  - `replace_session_ledger(p_session_id, p_entries)` — host-only atomic delete + insert of session settlement ledger rows.
+  - `unlock_session_room(p_session_id)` — host-only atomic revert to `draft` and ledger clear.
+  - `replace_session_tax_presets(p_session_id, p_presets)` — host-only atomic preset replacement that remaps existing items to the closest new tax rate.
+  - `import_splitwise_balances(p_session_id, p_entries)` — atomic locked migration session, secret, and ledger import for Splitwise CSVs.
   - `is_session_host(p_session_id)` & `is_session_participant(p_session_id)` — non-recursive RLS helper predicates.
 - **Safe Profile & Discovery RPCs (`authenticated` + `service_role`):**
   - `search_public_profiles(p_query)` — returns `(id, name, avatar_url)` only (never `upi_id`, `email`, or `phone`).
@@ -53,3 +57,16 @@
 
 - **RLS Enforcement:** All 12 public tables enforce RLS. `anon` has zero table-level privileges on user/session tables (anonymous guests operate under Supabase's `authenticated` role with `is_anonymous = true`). `TRUNCATE`, `TRIGGER`, `REFERENCES`, and `MAINTAIN` are revoked from `anon` and `authenticated`.
 - **Realtime Publication (`supabase_realtime`):** All 8 live tables are published — `sessions`, `items`, `members`, `claims`, `tax_presets`, `ledger`, `connections`, and `profiles`.
+
+---
+
+## 5. Planned Schema Additions (Stage 5A — Shared Trips & Outings)
+
+To keep a single unified ledger (with zero split-brain math between Trips, Global Ledger, and Personal Analytics), every stop or quick expense inside a Trip/Outing is stored as a standard `public.sessions` row linked via `trip_id`:
+
+- **`public.trips`:** `id` (`text` PK), `name`, `grouping_mode` (`CHECK IN ('by_day', 'continuous')` — `by_day` for Multi-Day Trips, `continuous` for midnight-safe Outings/Pub Crawls), `host_id` (`ON DELETE SET NULL`), `status` (`active` / `settled` / `archived`), optional `start_date`/`end_date`, `created_at`.
+- **`public.trip_secrets`:** `trip_id` (`text` PK, `CASCADE`) + `pin` (`text`), host-only RLS mirroring `session_secrets`.
+- **`public.trip_participants`:** `(trip_id, user_id)` PK + `role` (`host` / `member`) governing trip-scoped RLS and auto-granting read/claim access on child sessions.
+- **`public.trip_members`:** Persistent crew roster (mix of linked Ekwly users and non-app guests) pre-populated into each stop or quick expense.
+- **`public.sessions` extensions:** Nullable `trip_id` (`ON DELETE SET NULL`), `session_kind` (`bill` vs. `quick`), and `expense_category` (`cab`, `stay`, `drinks`, `tickets`, `food`, `other`).
+- **Atomic Stage 5A RPCs:** `create_trip_workspace`, `join_trip_with_pin`, `get_trip_host_pin`, multi-payer `add_trip_quick_expense` (accepting `p_payers jsonb` and `p_shares jsonb`), `link_session_to_trip`, and `settle_trip_ledger`.

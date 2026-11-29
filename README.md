@@ -11,7 +11,7 @@ Ekwly is an offline-capable, 240Hz-ready Progressive Web Application (PWA) and n
 
 - **Solo-Host-First Live Workbench:** Populate table members in 1 tap from your Friends list or Saved Squads, tap avatars directly on dish cards to assign shares down the receipt, and tweak Service Charge, Discounts, and Tax brackets with live Grand Total feedback.
 - **Universal Indian Tax Engine (`src/lib/mathEngine.ts`):** Supports **Model A (Cascading S.C.)** where item tax applies to `(Base + Service Charge)` and **Model B (Independent S.C.)** where Service Charge is taxed under a global bracket or left untaxed, with automatic CGST/SGST splitting and Paisa Conservation.
-- **AI Magic Scan (`supabase/functions/scan-receipt`):** Client-side `<canvas>` compressed receipt OCR powered by `gemini-3.5-flash-lite` with Chain-of-Thought (CoT) mathematical verification and single-shot batch DB insertion.
+- **AI Magic Scan (`supabase/functions/scan-receipt`):** Client-side `<canvas>` short-edge compressed receipt OCR powered by `gemini-4-hydrogen` with venue priors, CGST/SGST reconciliation, deterministic POS math verification, Pass 2 self-correction, and single-shot batch DB insertion.
 - **Crowd-Sourced Venue Flywheel:** Automatically harvests verified restaurant tax brackets and service charge rates when rooms lock (`harvest_venue_data` trigger), enabling 0-cost venue & menu autocomplete.
 - **Instant UPI, Host QR & WhatsApp Settlement:** Generates 1-tap `upi://pay` deep links, Host-screen dynamic UPI QR codes, 1-tap WhatsApp payment nudges, Splitwise CSV migration imports, and native PDF sharing.
 
@@ -39,7 +39,7 @@ pnpm install
 Create a `.env` file in the root directory:
 
 ```env
-PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
+PUBLIC_SUPABASE_URL=[https://your-project-id.supabase.co](https://your-project-id.supabase.co)
 PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 ```
 
