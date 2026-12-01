@@ -16,12 +16,12 @@ import PwaUpdater from './PwaUpdater';
 import BrandLoader, { BrandWordmark } from './ui/BrandLoader';
 import SpotlightTour from './ui/SpotlightTour';
 import ProUpgradeSheet from './ui/ProUpgradeSheet';
+import UserAvatar from './ui/UserAvatar';
 import {
   ChevronLeft,
   Sun,
   Moon,
   LogOut,
-  User as UserIcon,
   QrCode,
   Edit3,
   Share,
@@ -672,17 +672,14 @@ export default function AppRouter() {
                     setIsProfileOpen(true);
                   }}
                   aria-label="Account Settings"
-                  className="w-9 h-9 rounded-full bg-primary-light border border-primary/20 text-primary flex items-center justify-center font-bold overflow-hidden hover:opacity-90 transition-opacity shrink-0"
+                  className="rounded-full hover:opacity-90 transition-opacity shrink-0"
                 >
-                  {user?.user_metadata?.avatar_url ? (
-                    <img
-                      src={user.user_metadata.avatar_url}
-                      alt="Avatar"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <UserIcon size={18} />
-                  )}
+                  <UserAvatar
+                    src={user?.user_metadata?.avatar_url || user?.user_metadata?.picture}
+                    name={user?.user_metadata?.full_name || user?.email}
+                    sizeClass="w-9 h-9"
+                    iconSize={18}
+                  />
                 </button>
               </div>
             </div>
@@ -750,17 +747,12 @@ export default function AppRouter() {
           <div className="flex flex-col gap-6">
             <div className="flex items-center justify-between p-4 bg-page rounded-2xl border border-border">
               <div className="flex items-center gap-4 min-w-0">
-                <div className="w-14 h-14 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold overflow-hidden shrink-0 border border-primary/20">
-                  {user?.user_metadata?.avatar_url ? (
-                    <img
-                      src={user.user_metadata.avatar_url}
-                      alt="Avatar"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <UserIcon size={28} />
-                  )}
-                </div>
+                <UserAvatar
+                  src={user?.user_metadata?.avatar_url || user?.user_metadata?.picture}
+                  name={user?.user_metadata?.full_name || user?.email}
+                  sizeClass="w-14 h-14"
+                  iconSize={26}
+                />
                 <div className="flex flex-col min-w-0 pr-2">
                   <span className="font-bold text-main text-base truncate">
                     {user?.user_metadata?.full_name || 'Guest User'}
@@ -819,30 +811,33 @@ export default function AppRouter() {
             <div className="pt-2 border-t border-border flex flex-col items-center gap-3">
               <BrandWordmark height={22} />
               <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-muted font-semibold">
-                <a
-                  href={utils.resolvePath('privacy')}
-                  className="hover:text-primary transition-colors"
-                >
-                  Privacy Policy
-                </a>
-                <a
-                  href={utils.resolvePath('terms')}
-                  className="hover:text-primary transition-colors"
-                >
-                  Terms of Service
-                </a>
-                <a
-                  href={utils.resolvePath('refunds')}
-                  className="hover:text-primary transition-colors"
-                >
-                  Refund Policy
-                </a>
-                <a
-                  href={utils.resolvePath('delete-account')}
-                  className="hover:text-danger transition-colors"
-                >
-                  Delete Account
-                </a>
+                {(
+                  [
+                    { slug: 'privacy', label: 'Privacy Policy', danger: false },
+                    { slug: 'terms', label: 'Terms of Service', danger: false },
+                    { slug: 'refunds', label: 'Refund Policy', danger: false },
+                    { slug: 'delete-account', label: 'Delete Account', danger: true },
+                  ] as const
+                ).map((link) => (
+                  <a
+                    key={link.slug}
+                    href={utils.resolvePath(link.slug)}
+                    onClick={(e) => {
+                      if (Capacitor.isNativePlatform()) {
+                        e.preventDefault();
+                        setIsProfileOpen(false);
+                        void utils.openLegalPage(link.slug);
+                      }
+                    }}
+                    className={
+                      link.danger
+                        ? 'hover:text-danger transition-colors'
+                        : 'hover:text-primary transition-colors'
+                    }
+                  >
+                    {link.label}
+                  </a>
+                ))}
               </div>
             </div>
           </div>

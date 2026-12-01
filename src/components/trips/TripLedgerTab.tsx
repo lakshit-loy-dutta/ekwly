@@ -6,6 +6,7 @@ import {
   CreditCard,
   DownloadCloud,
   Image as ImageIcon,
+  Loader2,
   MessageCircle,
   QrCode,
   Share2,
@@ -37,8 +38,8 @@ interface Props {
     partyBName: string;
   }) => Promise<void>;
   onSettleEntireTrip: () => Promise<void>;
-  onExportTripBento?: (refs: TripExportQrRefs) => void;
-  onExportTripPdf?: (mode: 'download' | 'share', refs: TripExportQrRefs) => void;
+  onExportTripBento?: (refs: TripExportQrRefs) => void | Promise<unknown>;
+  onExportTripPdf?: (mode: 'download' | 'share', refs: TripExportQrRefs) => void | Promise<unknown>;
 }
 
 export default function TripLedgerTab({
@@ -57,7 +58,9 @@ export default function TripLedgerTab({
   const [inlineUpiInput, setInlineUpiInput] = useState('');
   const [pendingPairSettle, setPendingPairSettle] = useState<TripConsolidatedTransfer | null>(null);
   const [confirmSettleAll, setConfirmSettleAll] = useState(false);
-
+  const [exportingAction, setExportingAction] = useState<
+    'bento' | 'pdf-download' | 'pdf-share' | null
+  >(null);
   const transferQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const creditorQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -380,30 +383,70 @@ export default function TripLedgerTab({
           {onExportTripBento && (
             <button
               type="button"
-              onClick={() => {
+              disabled={Boolean(exportingAction)}
+              onClick={async () => {
                 utils.haptic('medium');
-                onExportTripBento(collectQrRefs());
+                setExportingAction('bento');
+                try {
+                  await onExportTripBento(collectQrRefs());
+                } finally {
+                  setExportingAction(null);
+                }
               }}
-              className="h-12 w-full bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+              className="h-12 w-full bg-primary hover:bg-primary-hover disabled:opacity-65 text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
             >
-              <ImageIcon size={16} /> Share trip summary card (with QR)
+              {exportingAction === 'bento' ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" /> Preparing summary card...
+                </>
+              ) : (
+                <>
+                  <ImageIcon size={16} /> Share trip summary card (with QR)
+                </>
+              )}
             </button>
           )}
           {onExportTripPdf && (
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => onExportTripPdf('download', collectQrRefs())}
-                className="h-11 bg-surface hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                disabled={Boolean(exportingAction)}
+                onClick={async () => {
+                  setExportingAction('pdf-download');
+                  try {
+                    await onExportTripPdf('download', collectQrRefs());
+                  } finally {
+                    setExportingAction(null);
+                  }
+                }}
+                className="h-11 bg-surface hover:bg-subtle disabled:opacity-65 text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
               >
-                <DownloadCloud size={15} className="text-primary" /> Download PDF
+                {exportingAction === 'pdf-download' ? (
+                  <Loader2 size={15} className="animate-spin text-primary" />
+                ) : (
+                  <DownloadCloud size={15} className="text-primary" />
+                )}
+                {exportingAction === 'pdf-download' ? 'Preparing...' : 'Download PDF'}
               </button>
               <button
                 type="button"
-                onClick={() => onExportTripPdf('share', collectQrRefs())}
-                className="h-11 bg-surface hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                disabled={Boolean(exportingAction)}
+                onClick={async () => {
+                  setExportingAction('pdf-share');
+                  try {
+                    await onExportTripPdf('share', collectQrRefs());
+                  } finally {
+                    setExportingAction(null);
+                  }
+                }}
+                className="h-11 bg-surface hover:bg-subtle disabled:opacity-65 text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
               >
-                <Share2 size={14} className="text-primary" /> Share PDF
+                {exportingAction === 'pdf-share' ? (
+                  <Loader2 size={14} className="animate-spin text-primary" />
+                ) : (
+                  <Share2 size={14} className="text-primary" />
+                )}
+                {exportingAction === 'pdf-share' ? 'Preparing...' : 'Share PDF'}
               </button>
             </div>
           )}

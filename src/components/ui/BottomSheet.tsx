@@ -71,7 +71,7 @@ export default function BottomSheet({ isOpen, onClose, title, children }: Props)
               damping: 32,
               stiffness: 360,
             }}
-            className="fixed bottom-0 left-0 right-0 z-50 mx-auto max-w-2xl flex flex-col max-h-[85dvh] bg-surface rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.28)] border-t border-border pb-safe outline-none"
+            className="fixed bottom-0 left-0 right-0 z-50 mx-auto max-w-2xl flex flex-col max-h-[90dvh] bg-surface rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.28)] border-t border-border outline-none"
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
               <h3 id={titleId} className="text-base font-bold text-main tracking-tight">
@@ -86,7 +86,9 @@ export default function BottomSheet({ isOpen, onClose, title, children }: Props)
                 <X size={18} />
               </button>
             </div>
-            <div className="p-6 overflow-y-auto overscroll-contain">{children}</div>
+            <div className="px-6 pt-5 pb-safe overflow-y-auto overscroll-contain flex-1 min-h-0">
+              {children}
+            </div>
           </motion.div>
         </>
       )}

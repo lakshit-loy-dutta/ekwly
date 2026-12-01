@@ -10,7 +10,6 @@ import {
   Search,
   Share,
   Trash2,
-  User,
   UserPlus,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -21,6 +20,7 @@ import BottomSheet from './ui/BottomSheet';
 import ConfirmSheet from './ui/ConfirmSheet';
 import BrandLoader from './ui/BrandLoader';
 import QrScannerModal from './ui/QrScannerModal';
+import UserAvatar from './ui/UserAvatar';
 import SavedSquadsSection from './friends/SavedSquadsSection';
 import CreateSquadSheet, { type FriendProfileItem } from './friends/CreateSquadSheet';
 import FriendDossierSheet from './friends/FriendDossierSheet';
@@ -363,17 +363,12 @@ export default function Friends({ user }: Props) {
                   className="flex items-center justify-between px-3.5 py-2.5 hover:bg-subtle/40"
                 >
                   <div className="flex items-center gap-3 min-w-0 pr-2">
-                    <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold overflow-hidden shrink-0 border border-primary/20">
-                      {profile.avatar_url ? (
-                        <img
-                          src={profile.avatar_url}
-                          alt=""
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User size={16} />
-                      )}
-                    </div>
+                    <UserAvatar
+                      src={profile.avatar_url}
+                      name={profile.name}
+                      sizeClass="w-9 h-9"
+                      iconSize={16}
+                    />
                     <span className="font-semibold text-sm text-main truncate">{profile.name}</span>
                   </div>
                   <button
@@ -413,13 +408,13 @@ export default function Friends({ user }: Props) {
             {suggestions.map((s) => (
               <div key={s.id} className="flex items-center justify-between p-3.5">
                 <div className="flex items-center gap-3 min-w-0 pr-2">
-                  <div className="w-9 h-9 rounded-full bg-amber-500/12 text-amber-500 flex items-center justify-center font-bold overflow-hidden shrink-0">
-                    {s.avatar_url ? (
-                      <img src={s.avatar_url} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <User size={16} />
-                    )}
-                  </div>
+                  <UserAvatar
+                    src={s.avatar_url}
+                    name={s.name}
+                    sizeClass="w-9 h-9"
+                    iconSize={16}
+                    className="bg-amber-500/12 text-amber-500 border-amber-500/25"
+                  />
                   <div className="flex flex-col min-w-0">
                     <span className="font-semibold text-sm text-main truncate">{s.name}</span>
                     <span className="text-xs text-muted tabular-nums">
@@ -470,13 +465,12 @@ export default function Friends({ user }: Props) {
                   }}
                   className="flex items-center gap-3 flex-1 min-w-0 text-left"
                 >
-                  <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold overflow-hidden shrink-0 border border-primary/20">
-                    {friend.avatar_url ? (
-                      <img src={friend.avatar_url} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <User size={18} />
-                    )}
-                  </div>
+                  <UserAvatar
+                    src={friend.avatar_url}
+                    name={friend.name}
+                    sizeClass="w-10 h-10"
+                    iconSize={18}
+                  />
                   <div className="flex flex-col min-w-0 flex-1 pr-2">
                     <span className="font-semibold text-main text-sm truncate">
                       {friend.name || 'Ekwly User'}

@@ -1,4 +1,5 @@
-import { DownloadCloud, Image as ImageIcon, LockKeyhole, Share2 } from 'lucide-react';
+import { useState } from 'react';
+import { DownloadCloud, Image as ImageIcon, Loader2, LockKeyhole, Share2 } from 'lucide-react';
 import { exportBentoReceiptImage } from '../../../lib/bentoReceipt';
 import type { CalculationResult } from '../../../lib/types';
 import { utils } from '../../../lib/utils';
@@ -15,11 +16,14 @@ interface Props {
     mode?: 'download' | 'share',
     upiMap?: Record<string, string>,
     qrSvgMap?: Record<string, SVGElement | null>
-  ) => void;
+  ) => void | Promise<unknown>;
   venueName: string;
 }
 
 export default function DraftBreakdownView(props: Props) {
+  const [exportingAction, setExportingAction] = useState<
+    'bento' | 'pdf-download' | 'pdf-share' | null
+  >(null);
   const gs = props.calculationResult.globalSummary;
 
   return (
@@ -193,34 +197,71 @@ export default function DraftBreakdownView(props: Props) {
             </button>
             <button
               type="button"
-              onClick={() => {
+              disabled={Boolean(exportingAction)}
+              onClick={async () => {
                 utils.haptic('medium');
-                exportBentoReceiptImage({
-                  calculationResult: props.calculationResult,
-                  venueName: props.venueName,
-                  receiptTitle: props.receiptTitle,
-                  ledger: props.ledger,
-                  mode: 'share',
-                });
+                setExportingAction('bento');
+                try {
+                  await exportBentoReceiptImage({
+                    calculationResult: props.calculationResult,
+                    venueName: props.venueName,
+                    receiptTitle: props.receiptTitle,
+                    ledger: props.ledger,
+                    mode: 'share',
+                  });
+                } finally {
+                  setExportingAction(null);
+                }
               }}
-              className="h-11 w-full bg-page hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
+              className="h-11 w-full bg-page hover:bg-subtle disabled:opacity-65 text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
             >
-              <ImageIcon size={15} className="text-primary" /> Share receipt preview card
+              {exportingAction === 'bento' ? (
+                <Loader2 size={15} className="animate-spin text-primary" />
+              ) : (
+                <ImageIcon size={15} className="text-primary" />
+              )}
+              {exportingAction === 'bento' ? 'Preparing card...' : 'Share receipt preview card'}
             </button>
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                className="h-10 bg-page hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
-                onClick={() => props.handleExportPDF('download')}
+                disabled={Boolean(exportingAction)}
+                className="h-10 bg-page hover:bg-subtle disabled:opacity-65 text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                onClick={async () => {
+                  setExportingAction('pdf-download');
+                  try {
+                    await props.handleExportPDF('download');
+                  } finally {
+                    setExportingAction(null);
+                  }
+                }}
               >
-                <DownloadCloud size={15} className="text-primary" /> Download PDF
+                {exportingAction === 'pdf-download' ? (
+                  <Loader2 size={15} className="animate-spin text-primary" />
+                ) : (
+                  <DownloadCloud size={15} className="text-primary" />
+                )}
+                {exportingAction === 'pdf-download' ? 'Preparing...' : 'Download PDF'}
               </button>
               <button
                 type="button"
-                className="h-10 bg-page hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
-                onClick={() => props.handleExportPDF('share')}
+                disabled={Boolean(exportingAction)}
+                className="h-10 bg-page hover:bg-subtle disabled:opacity-65 text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                onClick={async () => {
+                  setExportingAction('pdf-share');
+                  try {
+                    await props.handleExportPDF('share');
+                  } finally {
+                    setExportingAction(null);
+                  }
+                }}
               >
-                <Share2 size={14} className="text-primary" /> Share PDF
+                {exportingAction === 'pdf-share' ? (
+                  <Loader2 size={14} className="animate-spin text-primary" />
+                ) : (
+                  <Share2 size={14} className="text-primary" />
+                )}
+                {exportingAction === 'pdf-share' ? 'Preparing...' : 'Share PDF'}
               </button>
             </div>
           </div>

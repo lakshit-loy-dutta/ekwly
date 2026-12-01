@@ -4,6 +4,7 @@ import {
   DownloadCloud,
   Home,
   Image as ImageIcon,
+  Loader2,
   MessageCircle,
   QrCode,
   Share2,
@@ -40,7 +41,7 @@ interface Props {
     upiMap?: Record<string, string>,
     qrSvgMap?: Record<string, SVGElement | null>,
     transferQrSvgMap?: Record<string, SVGElement | null>
-  ) => void;
+  ) => void | Promise<unknown>;
   handleUnlockSession: () => void;
   handleGoHome: () => void;
   venueName: string;
@@ -48,6 +49,9 @@ interface Props {
 
 export default function CollectionTray(props: Props) {
   const [activeQrLedgerRow, setActiveQrLedgerRow] = useState<SessionLedgerRow | null>(null);
+  const [exportingAction, setExportingAction] = useState<
+    'bento' | 'pdf-download' | 'pdf-share' | null
+  >(null);
   const multiCreditorQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const personalNudgeQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -325,70 +329,106 @@ export default function CollectionTray(props: Props) {
       <div className="px-4 mt-6 flex flex-col gap-2.5">
         <button
           type="button"
-          onClick={() => {
+          disabled={Boolean(exportingAction)}
+          onClick={async () => {
             utils.haptic('medium');
-            const creditorQrList: CreditorQrEntry[] = uniqueUnsettledCreditors.map((c) => ({
-              creditorName: c.creditorName,
-              upiId: c.upiId,
-              totalReceivable: c.totalReceivable,
-              qrSvgElement: multiCreditorQrRefs.current[c.key]?.querySelector('svg') || null,
-            }));
-            const transferQrList: TransferQrEntry[] = props.ledger
-              .filter((row) => {
-                if (row.settled) return false;
-                const key = row.creditor_id || `fallback:${row.creditor_name}`;
-                return Boolean(props.upiMap[key]);
-              })
-              .map((row) => ({
-                debtorName: row.debtor_name,
-                creditorName: row.creditor_name,
-                upiId: props.upiMap[row.creditor_id || `fallback:${row.creditor_name}`],
-                amount: Number(row.amount),
-                qrSvgElement: personalNudgeQrRefs.current[row.id]?.querySelector('svg') || null,
+            setExportingAction('bento');
+            try {
+              const creditorQrList: CreditorQrEntry[] = uniqueUnsettledCreditors.map((c) => ({
+                creditorName: c.creditorName,
+                upiId: c.upiId,
+                totalReceivable: c.totalReceivable,
+                qrSvgElement: multiCreditorQrRefs.current[c.key]?.querySelector('svg') || null,
               }));
-            exportBentoReceiptImage({
-              calculationResult: props.calculationResult,
-              venueName: props.venueName,
-              receiptTitle: props.receiptTitle,
-              ledger: props.ledger,
-              creditorQrList,
-              transferQrList,
-              mode: 'share',
-            });
+              const transferQrList: TransferQrEntry[] = props.ledger
+                .filter((row) => {
+                  if (row.settled) return false;
+                  const key = row.creditor_id || `fallback:${row.creditor_name}`;
+                  return Boolean(props.upiMap[key]);
+                })
+                .map((row) => ({
+                  debtorName: row.debtor_name,
+                  creditorName: row.creditor_name,
+                  upiId: props.upiMap[row.creditor_id || `fallback:${row.creditor_name}`],
+                  amount: Number(row.amount),
+                  qrSvgElement: personalNudgeQrRefs.current[row.id]?.querySelector('svg') || null,
+                }));
+              await exportBentoReceiptImage({
+                calculationResult: props.calculationResult,
+                venueName: props.venueName,
+                receiptTitle: props.receiptTitle,
+                ledger: props.ledger,
+                creditorQrList,
+                transferQrList,
+                mode: 'share',
+              });
+            } finally {
+              setExportingAction(null);
+            }
           }}
-          className="h-12 w-full bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition-colors"
+          className="h-12 w-full bg-primary hover:bg-primary-hover disabled:opacity-65 text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition-colors"
         >
-          <ImageIcon size={16} /> Share receipt card (with QR)
+          {exportingAction === 'bento' ? (
+            <>
+              <Loader2 size={16} className="animate-spin" /> Preparing receipt card...
+            </>
+          ) : (
+            <>
+              <ImageIcon size={16} /> Share receipt card (with QR)
+            </>
+          )}
         </button>
 
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            className="h-11 bg-surface hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
-            onClick={() =>
-              props.handleExportPDF(
-                'download',
-                props.upiMap,
-                collectQrSvgMap(),
-                collectTransferQrSvgMap()
-              )
-            }
+            disabled={Boolean(exportingAction)}
+            className="h-11 bg-surface hover:bg-subtle disabled:opacity-65 text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+            onClick={async () => {
+              setExportingAction('pdf-download');
+              try {
+                await props.handleExportPDF(
+                  'download',
+                  props.upiMap,
+                  collectQrSvgMap(),
+                  collectTransferQrSvgMap()
+                );
+              } finally {
+                setExportingAction(null);
+              }
+            }}
           >
-            <DownloadCloud size={16} className="text-primary" /> Download PDF
+            {exportingAction === 'pdf-download' ? (
+              <Loader2 size={15} className="animate-spin text-primary" />
+            ) : (
+              <DownloadCloud size={16} className="text-primary" />
+            )}
+            {exportingAction === 'pdf-download' ? 'Preparing...' : 'Download PDF'}
           </button>
           <button
             type="button"
-            className="h-11 bg-surface hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
-            onClick={() =>
-              props.handleExportPDF(
-                'share',
-                props.upiMap,
-                collectQrSvgMap(),
-                collectTransferQrSvgMap()
-              )
-            }
+            disabled={Boolean(exportingAction)}
+            className="h-11 bg-surface hover:bg-subtle disabled:opacity-65 text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+            onClick={async () => {
+              setExportingAction('pdf-share');
+              try {
+                await props.handleExportPDF(
+                  'share',
+                  props.upiMap,
+                  collectQrSvgMap(),
+                  collectTransferQrSvgMap()
+                );
+              } finally {
+                setExportingAction(null);
+              }
+            }}
           >
-            <Share2 size={15} className="text-primary" /> Share PDF
+            {exportingAction === 'pdf-share' ? (
+              <Loader2 size={15} className="animate-spin text-primary" />
+            ) : (
+              <Share2 size={15} className="text-primary" />
+            )}
+            {exportingAction === 'pdf-share' ? 'Preparing...' : 'Share PDF'}
           </button>
         </div>
 

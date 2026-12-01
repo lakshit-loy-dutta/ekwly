@@ -47,7 +47,7 @@ public class MainActivity extends BridgeActivity {
                 Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
                 float density = getResources().getDisplayMetrics().density;
                 int topDp = Math.round(bars.top / density);
-                int bottomDp = Math.round(Math.max(bars.bottom, ime.bottom) / density);
+                int bottomDp = ime.bottom > 0 ? 0 : Math.round(bars.bottom / density);
 
                 String js = String.format(
                     "document.documentElement.style.setProperty('--safe-top', '%dpx');" +

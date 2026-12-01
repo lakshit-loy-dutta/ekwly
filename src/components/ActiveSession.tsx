@@ -157,7 +157,7 @@ function ActiveSessionContent({
     transferQrSvgMap: Record<string, SVGElement | null> = {}
   ) => {
     utils.haptic('light');
-    exportToPDF(
+    return exportToPDF(
       liveCalculation,
       receiptTitle || sessionRules.venueName || 'Settlement Receipt',
       items,

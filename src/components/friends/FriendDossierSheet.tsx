@@ -1,15 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import QRCode from 'react-qr-code';
-import {
-  Calendar,
-  CheckCircle2,
-  MessageCircle,
-  QrCode,
-  Smartphone,
-  Store,
-  User,
-} from 'lucide-react';
+import { Calendar, CheckCircle2, MessageCircle, QrCode, Smartphone, Store } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { swrCache } from '../../lib/swrCache';
 import { showToast, utils } from '../../lib/utils';
@@ -17,6 +9,7 @@ import type { FriendDossierStats, GlobalLedgerRow, NettedBalanceRow } from '../.
 import BottomSheet from '../ui/BottomSheet';
 import ConfirmSheet from '../ui/ConfirmSheet';
 import BrandLoader from '../ui/BrandLoader';
+import UserAvatar from '../ui/UserAvatar';
 import type { FriendProfileItem } from './CreateSquadSheet';
 
 interface FriendDossierRpcPayload {
@@ -149,13 +142,12 @@ export default function FriendDossierSheet({ friend, onClose, user, myUpiId }: P
         {friend && (
           <div className="flex flex-col gap-4 pb-4">
             <div className="flex items-center gap-3.5 bg-page border border-border rounded-2xl p-3.5">
-              <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold overflow-hidden shrink-0 border border-primary/20">
-                {friend.avatar_url ? (
-                  <img src={friend.avatar_url} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <User size={22} />
-                )}
-              </div>
+              <UserAvatar
+                src={friend.avatar_url}
+                name={friend.name}
+                sizeClass="w-12 h-12"
+                iconSize={22}
+              />
               <div className="flex flex-col min-w-0 flex-1">
                 <span className="font-bold text-main text-base truncate">{friend.name}</span>
                 <span className="text-xs font-mono text-muted truncate">

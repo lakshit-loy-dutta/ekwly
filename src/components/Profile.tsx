@@ -19,6 +19,7 @@ import { showToast, utils } from '../lib/utils';
 import BottomSheet from './ui/BottomSheet';
 import ConfirmSheet from './ui/ConfirmSheet';
 import BrandLoader from './ui/BrandLoader';
+import UserAvatar from './ui/UserAvatar';
 
 interface CachedProfileData {
   name: string;
@@ -170,17 +171,13 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       {/* Compact Profile Identity Header */}
       <div className="flex items-center justify-between gap-3 mb-6">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-14 h-14 rounded-2xl bg-primary-light border border-primary/25 text-primary flex items-center justify-center font-bold overflow-hidden shrink-0">
-            {user?.user_metadata?.avatar_url ? (
-              <img
-                src={user.user_metadata.avatar_url}
-                alt="Avatar"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <User size={26} />
-            )}
-          </div>
+          <UserAvatar
+            src={user?.user_metadata?.avatar_url || user?.user_metadata?.picture}
+            name={name || user?.user_metadata?.full_name}
+            sizeClass="w-14 h-14"
+            roundedClass="rounded-2xl"
+            iconSize={26}
+          />
           <div className="flex flex-col min-w-0">
             <h1 className="text-xl font-bold text-main tracking-tight truncate">
               {name || (isOnboarding ? 'Complete your profile' : 'Guest user')}

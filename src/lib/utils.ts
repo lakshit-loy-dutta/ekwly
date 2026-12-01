@@ -1,5 +1,6 @@
+import { Capacitor } from '@capacitor/core';
 import type { GlobalLedgerRow, NettedBalanceRow, SavedSquad, FriendDossierStats } from './types';
-
+const LIVE_WEB_BASE = 'https://lakshit-loy-dutta.github.io/ekwly';
 const SQUADS_STORAGE_PREFIX = 'ekwly_squads_';
 export type ParsedEkwlyQr =
   | { type: 'session'; sessionId: string; pin: string | null }
@@ -72,6 +73,23 @@ export const utils = {
     const base = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
     const clean = subpath.startsWith('/') ? subpath.slice(1) : subpath;
     return `${base}/${clean}`;
+  },
+
+  openLegalPage: async (
+    slug: 'privacy' | 'terms' | 'refunds' | 'delete-account'
+  ): Promise<void> => {
+    if (Capacitor.isNativePlatform()) {
+      const liveUrl = `${LIVE_WEB_BASE}/${slug}`;
+      try {
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url: liveUrl, presentationStyle: 'popover' });
+        return;
+      } catch {
+        window.open(liveUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    }
+    window.location.href = utils.resolvePath(slug);
   },
 
   normalizeScRate: (raw: number | string | null | undefined): number => {

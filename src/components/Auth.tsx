@@ -241,11 +241,29 @@ export default function Auth({ onContinueAsGuest }: Props) {
         <motion.div variants={item} className="mt-6 text-center px-4">
           <p className="text-xs text-muted leading-relaxed">
             By continuing, you agree to Ekwly&apos;s{' '}
-            <a href={utils.resolvePath('terms')} className="text-primary hover:underline">
+            <a
+              href={utils.resolvePath('terms')}
+              onClick={(e) => {
+                if (Capacitor.isNativePlatform()) {
+                  e.preventDefault();
+                  void utils.openLegalPage('terms');
+                }
+              }}
+              className="text-primary hover:underline"
+            >
               Terms
             </a>{' '}
             and{' '}
-            <a href={utils.resolvePath('privacy')} className="text-primary hover:underline">
+            <a
+              href={utils.resolvePath('privacy')}
+              onClick={(e) => {
+                if (Capacitor.isNativePlatform()) {
+                  e.preventDefault();
+                  void utils.openLegalPage('privacy');
+                }
+              }}
+              className="text-primary hover:underline"
+            >
               Privacy Policy
             </a>
             .

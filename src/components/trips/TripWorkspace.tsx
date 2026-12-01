@@ -22,14 +22,14 @@ interface Props {
     analytics: ReturnType<typeof useTrip>['analytics'],
     upiMap: Record<string, string>,
     refs: TripExportQrRefs
-  ) => void;
+  ) => void | Promise<unknown>;
   onExportTripPdf?: (
     mode: 'download' | 'share',
     trip: NonNullable<ReturnType<typeof useTrip>['trip']>,
     analytics: ReturnType<typeof useTrip>['analytics'],
     upiMap: Record<string, string>,
     refs: TripExportQrRefs
-  ) => void;
+  ) => void | Promise<unknown>;
 }
 
 export default function TripWorkspace({

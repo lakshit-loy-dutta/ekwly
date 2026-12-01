@@ -22,7 +22,7 @@ interface Props {
     upiMap?: Record<string, string>,
     qrSvgMap?: Record<string, SVGElement | null>,
     transferQrSvgMap?: Record<string, SVGElement | null>
-  ) => void;
+  ) => void | Promise<unknown>;
   handleUnlockSession: () => void;
   handleGoHome: () => void;
   venueName: string;
