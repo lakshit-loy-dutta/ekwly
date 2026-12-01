@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { utils } from '../../lib/utils';
 import type { DBMember } from '../../lib/useSession';
-import { AlertCircle, CheckCircle2, Sparkles, RotateCcw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Users, RotateCcw } from 'lucide-react';
 
 interface Props {
   isHost: boolean;
@@ -107,9 +107,7 @@ export default function Payments(props: Props) {
     <div className="w-full flex flex-col gap-4">
       {/* BENTO TOTAL & REMAINING BALANCE HERO CARD */}
       <div className="premium-gradient-card rounded-2xl p-5 text-white flex flex-col items-center text-center shadow-sm">
-        <span className="text-white/80 text-[0.65rem] font-bold uppercase tracking-widest mb-1">
-          Total Restaurant Bill
-        </span>
+        <span className="text-white/80 text-xs font-medium mb-1">Total restaurant bill</span>
         <div className="text-3xl font-extrabold tabular-nums tracking-tight mb-3">
           {utils.formatMoney(props.grandTotal)}
         </div>
@@ -137,9 +135,9 @@ export default function Payments(props: Props) {
           <button
             type="button"
             onClick={handleSplitCashierEvenly}
-            className="flex-1 h-9 px-3 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+            className="flex-1 h-9 px-3 rounded-xl bg-page hover:bg-subtle text-primary border border-border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
           >
-            <Sparkles size={13} /> Paid Equally by All
+            <Users size={13} /> Paid equally by all
           </button>
           <button
             type="button"

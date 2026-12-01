@@ -2,7 +2,7 @@ import { useState } from 'react';
 import BottomSheet from './BottomSheet';
 import { EKWLY_PLANS, launchProCheckout, type EkwlyPlanId } from '../../lib/razorpay';
 import { utils } from '../../lib/utils';
-import { Sparkles, Check, ShieldCheck, Zap } from 'lucide-react';
+import { Check, ShieldCheck, Zap } from 'lucide-react';
 
 interface Props {
   isOpen: boolean;
@@ -50,16 +50,16 @@ export default function ProUpgradeSheet({
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose} title={reasonTitle}>
       <div className="flex flex-col gap-4 pb-4">
-        <div className="flex items-center gap-3 bg-primary/8 border border-primary/25 rounded-2xl p-3.5">
-          <div className="w-10 h-10 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 shadow-sm">
-            <Sparkles size={20} />
+        <div className="flex items-center gap-3 bg-page border border-border rounded-2xl p-3.5">
+          <div className="w-9 h-9 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
+            <Zap size={18} />
           </div>
           <div className="flex flex-col">
-            <span className="text-xs font-extrabold text-main">
-              Skip Manual Entry &amp; Unlock Deep Dining Insights
+            <span className="text-xs font-semibold text-main">
+              Unlimited AI scans &amp; dining analytics
             </span>
-            <span className="text-[0.7rem] text-muted leading-relaxed">
-              Instant digital activation on your account via UPI, Cards, or NetBanking.
+            <span className="text-xs text-muted leading-relaxed">
+              Instant activation via UPI, cards, or net banking.
             </span>
           </div>
         </div>
@@ -134,9 +134,9 @@ export default function ProUpgradeSheet({
           type="button"
           disabled={isLaunching}
           onClick={handleCheckout}
-          className="w-full h-12 premium-gradient-card text-white rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-transform disabled:opacity-60"
+          className="w-full h-12 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition-colors disabled:opacity-60"
         >
-          <Sparkles size={16} /> Unlock {activeSpec.name} — ₹{activeSpec.priceInr}
+          Unlock {activeSpec.name} — ₹{activeSpec.priceInr}
         </button>
 
         <div className="flex items-center justify-center gap-1.5 text-[0.68rem] text-muted font-medium text-center">

@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { motion, type Variants } from 'framer-motion';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  Mail,
+  QrCode,
+  Receipt,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { showToast, utils } from '../lib/utils';
 import { BrandWordmark } from './ui/BrandLoader';
-import {
-  Mail,
-  Loader2,
-  Sparkles,
-  Receipt,
-  QrCode,
-  CheckCircle2,
-  ArrowRight,
-  RotateCcw,
-} from 'lucide-react';
 
 interface Props {
   onContinueAsGuest: () => void;
@@ -37,8 +37,9 @@ export default function Auth({ onContinueAsGuest }: Props) {
         },
       });
       if (error) throw error;
-    } catch (error: any) {
-      showToast(error.message || 'Authentication failed', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Authentication failed.';
+      showToast(msg, 'error');
       setIsLoading(null);
     }
   };
@@ -46,8 +47,10 @@ export default function Auth({ onContinueAsGuest }: Props) {
   const handleEmailAuth = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const cleanEmail = email.trim();
-    if (!cleanEmail || !cleanEmail.includes('@')) return showToast('Enter a valid email', 'error');
-
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      showToast('Enter a valid email address.', 'error');
+      return;
+    }
     try {
       utils.haptic('light');
       setIsLoading('email');
@@ -62,9 +65,10 @@ export default function Auth({ onContinueAsGuest }: Props) {
       });
       if (error) throw error;
       setMagicLinkSentTo(cleanEmail);
-      showToast('Magic link sent! Check your email.', 'success');
-    } catch (error: any) {
-      showToast(error.message || 'Failed to send magic link', 'error');
+      showToast('Sign-in link sent. Check your inbox.', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to send sign-in link.';
+      showToast(msg, 'error');
     } finally {
       setIsLoading(null);
     }
@@ -78,69 +82,62 @@ export default function Auth({ onContinueAsGuest }: Props) {
       if (error) throw error;
       onContinueAsGuest();
     } catch {
-      showToast('Could not start guest session', 'error');
+      showToast('Could not start guest session.', 'error');
       setIsLoading(null);
     }
   };
 
   const container: Variants = {
     hidden: { opacity: 0 },
-    show: { opacity: 1, transition: { staggerChildren: 0.08 } },
+    show: { opacity: 1, transition: { staggerChildren: 0.06 } },
   };
-
   const item: Variants = {
-    hidden: { opacity: 0, y: 16 },
-    show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 360, damping: 28 } },
+    hidden: { opacity: 0, y: 12 },
+    show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 380, damping: 30 } },
   };
 
   return (
-    <div className="flex flex-col flex-1 relative bg-page min-h-dvh pt-safe pb-safe">
-      <div className="absolute inset-0 bg-grid-pattern z-0" />
-
+    <div className="flex flex-col flex-1 bg-page min-h-dvh pt-safe pb-safe">
       <motion.div
         variants={container}
         initial="hidden"
         animate="show"
-        className="flex flex-col flex-1 px-6 justify-center items-center py-8 w-full max-w-sm mx-auto relative z-10"
+        className="flex flex-col flex-1 px-6 justify-center items-center py-8 w-full max-w-sm mx-auto"
       >
-        {/* UNIFIED BRAND WORDMARK HERO & VALUE PROP PILLS */}
         <motion.div
           variants={item}
           className="flex flex-col items-center justify-center mb-8 mt-auto w-full text-center"
         >
           <div className="mb-4">
-            <BrandWordmark height={52} />
+            <BrandWordmark height={48} />
           </div>
-          <p className="text-muted text-sm font-medium max-w-xs leading-relaxed mb-4">
-            Split restaurant bills, route GST &amp; liquor taxes, and settle via UPI in under 20
-            seconds.
+          <p className="text-muted text-sm max-w-xs leading-relaxed mb-4">
+            Split restaurant bills, route Food GST &amp; Liquor VAT fairly, and settle via UPI.
           </p>
-
           <div className="flex flex-wrap items-center justify-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface border border-border text-[0.7rem] font-bold text-main shadow-2xs">
-              <Sparkles size={11} className="text-primary" /> AI Bill Scan
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface border border-border text-xs font-medium text-main">
+              <Sparkles size={11} className="text-primary" /> AI bill scan
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface border border-border text-[0.7rem] font-bold text-main shadow-2xs">
-              <Receipt size={11} className="text-emerald-500" /> GST &amp; VAT Routing
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface border border-border text-xs font-medium text-main">
+              <Receipt size={11} className="text-emerald-500" /> GST &amp; VAT
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface border border-border text-[0.7rem] font-bold text-main shadow-2xs">
-              <QrCode size={11} className="text-amber-500" /> Instant UPI QR
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface border border-border text-xs font-medium text-main">
+              <QrCode size={11} className="text-amber-500" /> UPI QR
             </span>
           </div>
         </motion.div>
 
-        <motion.div variants={item} className="flex flex-col gap-3.5 w-full mb-auto">
-          {/* Google Auth Button */}
+        <motion.div variants={item} className="flex flex-col gap-3 w-full mb-auto">
           <button
             type="button"
             onClick={() => handleOAuth('google')}
-            disabled={!!isLoading}
-            className="w-full h-13 bg-surface text-main border border-border hover:border-primary/50 rounded-2xl shadow-sm flex items-center justify-center gap-3 font-bold text-sm transition-transform disabled:opacity-50 active:scale-[0.98]"
+            disabled={Boolean(isLoading)}
+            className="w-full h-12 bg-surface text-main border border-border hover:border-primary/45 rounded-xl flex items-center justify-center gap-3 font-semibold text-sm transition-colors disabled:opacity-50 active:scale-[0.99]"
           >
             {isLoading === 'google' ? (
-              <Loader2 className="animate-spin text-primary" size={20} />
+              <Loader2 className="animate-spin text-primary" size={18} />
             ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   fill="#4285F4"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -162,29 +159,25 @@ export default function Auth({ onContinueAsGuest }: Props) {
             Continue with Google
           </button>
 
-          <div className="flex items-center gap-3 my-0.5 opacity-60">
+          <div className="flex items-center gap-3 my-1">
             <div className="flex-1 h-px bg-border" />
-            <span className="text-[0.65rem] font-bold uppercase tracking-widest text-muted">
-              Or Email Link
-            </span>
+            <span className="text-xs font-medium text-muted">or email</span>
             <div className="flex-1 h-px bg-border" />
           </div>
 
-          {/* Email Auth Form OR Confirmation State */}
           {magicLinkSentTo ? (
-            <div className="bg-surface border border-emerald-500/35 rounded-2xl p-4 flex flex-col items-center text-center gap-2 shadow-sm">
-              <div className="w-10 h-10 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
-                <CheckCircle2 size={20} />
+            <div className="surface-card border-emerald-500/35 rounded-2xl p-4 flex flex-col items-center text-center gap-2">
+              <div className="w-9 h-9 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+                <CheckCircle2 size={18} />
               </div>
-              <p className="text-sm font-bold text-main">Check your inbox</p>
+              <p className="text-sm font-semibold text-main">Check your inbox</p>
               <p className="text-xs text-muted leading-relaxed">
-                We sent a 1-tap sign-in link to{' '}
-                <strong className="text-main">{magicLinkSentTo}</strong>.
+                We sent a sign-in link to <strong className="text-main">{magicLinkSentTo}</strong>.
               </p>
               <button
                 type="button"
                 onClick={() => setMagicLinkSentTo(null)}
-                className="mt-1 text-xs font-bold text-primary hover:underline inline-flex items-center gap-1"
+                className="mt-1 text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
               >
                 <RotateCcw size={12} /> Use a different email
               </button>
@@ -197,50 +190,48 @@ export default function Auth({ onContinueAsGuest }: Props) {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
                 required
-                className="w-full h-12 bg-surface border border-border rounded-2xl px-4 text-sm font-semibold text-main shadow-2xs"
+                className="w-full h-11 bg-surface border border-border rounded-xl px-4 text-sm font-medium text-main"
               />
               <button
                 type="submit"
-                disabled={!!isLoading}
-                className="w-full h-12 bg-primary hover:bg-primary-hover text-white rounded-2xl shadow-sm flex items-center justify-center gap-2 font-bold text-sm transition-transform disabled:opacity-50 active:scale-[0.98]"
+                disabled={Boolean(isLoading)}
+                className="w-full h-11 bg-primary hover:bg-primary-hover text-white rounded-xl flex items-center justify-center gap-2 font-semibold text-sm transition-colors disabled:opacity-50"
               >
                 {isLoading === 'email' ? (
-                  <Loader2 className="animate-spin text-white" size={18} />
+                  <Loader2 className="animate-spin text-white" size={16} />
                 ) : (
-                  <Mail size={17} />
+                  <Mail size={16} />
                 )}
-                Send Magic Link
+                Send sign-in link
               </button>
             </form>
           )}
 
-          {/* Elevated Guest Quick-Start CTA */}
           <button
             type="button"
             onClick={handleAnonymous}
-            disabled={!!isLoading}
-            className="mt-2 w-full h-11 bg-surface/70 hover:bg-surface text-muted hover:text-main border border-border rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+            disabled={Boolean(isLoading)}
+            className="mt-2 w-full h-10 bg-surface hover:bg-subtle text-muted hover:text-main border border-border rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
           >
             {isLoading === 'anon' ? (
               <>
-                <Loader2 size={14} className="animate-spin text-primary" /> Starting Workspace...
+                <Loader2 size={14} className="animate-spin text-primary" /> Starting workspace...
               </>
             ) : (
               <>
-                Split a Bill Now as Guest <ArrowRight size={14} className="text-primary" />
+                Split a bill now as guest <ArrowRight size={14} className="text-primary" />
               </>
             )}
           </button>
         </motion.div>
 
-        {/* LEGAL FOOTER */}
         <motion.div variants={item} className="mt-6 text-center px-4">
-          <p className="text-[0.7rem] text-muted/80 font-medium leading-relaxed">
-            By continuing, you agree to Ekwly&apos;s <br />
+          <p className="text-xs text-muted leading-relaxed">
+            By continuing, you agree to Ekwly&apos;s{' '}
             <a href={utils.resolvePath('terms')} className="text-primary hover:underline">
-              Terms of Service
+              Terms
             </a>{' '}
-            &amp;{' '}
+            and{' '}
             <a href={utils.resolvePath('privacy')} className="text-primary hover:underline">
               Privacy Policy
             </a>

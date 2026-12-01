@@ -1,24 +1,24 @@
 import { useState, useEffect } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import QRCode from 'react-qr-code';
+import {
+  CheckCircle2,
+  CreditCard,
+  Edit3,
+  Loader2,
+  Mail,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  User,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
 import { showToast, utils } from '../lib/utils';
 import BottomSheet from './ui/BottomSheet';
 import ConfirmSheet from './ui/ConfirmSheet';
 import BrandLoader from './ui/BrandLoader';
-import {
-  User,
-  ShieldCheck,
-  CreditCard,
-  Mail,
-  Smartphone,
-  Loader2,
-  Edit3,
-  QrCode,
-  CheckCircle2,
-  Trash2,
-} from 'lucide-react';
 
 interface CachedProfileData {
   name: string;
@@ -55,9 +55,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
         setIsLoading(false);
         return;
       }
-
       const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
-
       const rawName =
         data?.name || user?.user_metadata?.full_name || user?.user_metadata?.name || '';
       const cleanName = /^Guest\s+[0-9a-f]{5}$/i.test(rawName) ? '' : rawName;
@@ -69,14 +67,12 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       setUpiId(resolvedUpi);
       setEmail(resolvedEmail);
       setPhone(resolvedPhone);
-
       swrCache.set<CachedProfileData>(cacheKey, {
         name: cleanName,
         upiId: resolvedUpi,
         email: resolvedEmail,
         phone: resolvedPhone,
       });
-
       setIsLoading(false);
     };
     fetchProfile();
@@ -96,8 +92,9 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       await supabase.auth.signOut();
       showToast('Your account has been permanently deleted.', 'success');
       onBack();
-    } catch (err: any) {
-      showToast(err.message || 'Failed to delete account.', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete account.';
+      showToast(msg, 'error');
       setIsLoading(false);
     }
   };
@@ -107,11 +104,14 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
     if (!user) return;
     const trimmedName = name.trim();
     const trimmedUpi = upiId.trim().toLowerCase();
-    if (!trimmedName) return showToast('Display name is required', 'error');
-    if (trimmedUpi && !/^[\w.-]+@[\w.-]+$/i.test(trimmedUpi)) {
-      return showToast('Enter a valid UPI ID (e.g. name@okhdfcbank) or leave it blank.', 'error');
+    if (!trimmedName) {
+      showToast('Display name is required.', 'error');
+      return;
     }
-
+    if (trimmedUpi && !/^[\w.-]+@[\w.-]+$/i.test(trimmedUpi)) {
+      showToast('Enter a valid UPI ID (e.g. name@okhdfcbank) or leave it blank.', 'error');
+      return;
+    }
     setIsSaving(true);
     const { error } = await supabase.from('profiles').upsert({
       id: user.id,
@@ -120,10 +120,10 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       email: user.email,
       updated_at: new Date().toISOString(),
     });
-
     setIsSaving(false);
+
     if (error) {
-      showToast(error.message || 'Failed to save profile', 'error');
+      showToast(error.message || 'Failed to save profile.', 'error');
     } else {
       utils.haptic('medium');
       setName(trimmedName);
@@ -137,7 +137,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
         email,
         phone,
       });
-      showToast('Profile updated successfully', 'success');
+      showToast('Profile updated.', 'success');
       if (isOnboarding && onComplete) {
         onComplete();
       } else {
@@ -147,7 +147,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
   };
 
   if (isLoading) {
-    return <BrandLoader label="Loading Profile..." fullScreen />;
+    return <BrandLoader label="Loading profile..." fullScreen />;
   }
 
   const personalUpiUri = upiId.trim()
@@ -155,45 +155,43 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
     : '';
 
   return (
-    <div className="w-full flex flex-col flex-1 px-4 py-6 md:px-8 bg-page pb-28">
+    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-page pb-28">
       <ConfirmSheet
         isOpen={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={executeAccountDeletion}
-        title="Delete Account Permanently"
-        description="This action permanently wipes your Ekwly profile, friend connections, and personal ledger records. It cannot be undone."
-        confirmLabel="Delete Forever"
+        title="Delete account permanently"
+        description="This permanently wipes your Ekwly profile, friend connections, and personal ledger records. This action cannot be undone."
+        confirmLabel="Delete forever"
         variant="danger"
         requireMatchText="DELETE"
       />
 
-      {/* PROFILE IDENTITY HERO */}
-      <div className="flex flex-col items-center mb-6 mt-1 text-center">
-        <div className="w-20 h-20 rounded-3xl bg-primary-light border-2 border-primary/25 shadow-sm text-primary flex items-center justify-center font-bold overflow-hidden mb-3 relative">
-          {user?.user_metadata?.avatar_url ? (
-            <img
-              src={user.user_metadata.avatar_url}
-              alt="Avatar"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <User size={36} />
-          )}
+      {/* Compact Profile Identity Header */}
+      <div className="flex items-center justify-between gap-3 mb-6">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-14 h-14 rounded-2xl bg-primary-light border border-primary/25 text-primary flex items-center justify-center font-bold overflow-hidden shrink-0">
+            {user?.user_metadata?.avatar_url ? (
+              <img
+                src={user.user_metadata.avatar_url}
+                alt="Avatar"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <User size={26} />
+            )}
+          </div>
+          <div className="flex flex-col min-w-0">
+            <h1 className="text-xl font-bold text-main tracking-tight truncate">
+              {name || (isOnboarding ? 'Complete your profile' : 'Guest user')}
+            </h1>
+            <p className="text-muted text-xs truncate mt-0.5">
+              {isOnboarding
+                ? 'Set your display name and optional UPI ID'
+                : 'Display name & UPI settlement ID'}
+            </p>
+          </div>
         </div>
-        <h2 className="text-2xl font-extrabold text-main tracking-tight">
-          {name || (isOnboarding ? 'Welcome to Ekwly' : 'Guest User')}
-        </h2>
-        <p className="text-muted text-xs sm:text-sm font-medium mt-0.5">
-          {isOnboarding
-            ? 'Set your name and optional UPI ID to get started'
-            : 'Manage your display identity and instant UPI settlement ID'}
-        </p>
-      </div>
-
-      <div className="flex items-center justify-between mb-3 px-1">
-        <h3 className="text-xs font-bold text-muted uppercase tracking-widest">
-          Identity &amp; UPI Settings
-        </h3>
         {!isEditing && !isOnboarding && (
           <button
             type="button"
@@ -201,22 +199,21 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
               utils.haptic('light');
               setIsEditing(true);
             }}
-            className="text-xs font-bold text-primary flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 transition-colors"
+            className="h-9 px-3 surface-card hover:border-primary/40 text-primary rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
           >
-            <Edit3 size={13} /> Edit Details
+            <Edit3 size={14} /> Edit
           </button>
         )}
       </div>
 
       <form onSubmit={handleSave} className="flex flex-col gap-4 w-full">
-        {/* Public Identity Card */}
         <div
-          className={`bg-surface border rounded-2xl p-4 flex flex-col gap-2 shadow-sm transition-colors ${
-            isEditing ? 'border-primary/50' : 'border-border'
+          className={`surface-card rounded-2xl p-4 flex flex-col gap-2 transition-colors ${
+            isEditing ? 'border-primary/50' : ''
           }`}
         >
-          <label className="text-[0.7rem] font-bold text-muted uppercase tracking-widest flex items-center gap-1.5">
-            <User size={13} className={isEditing ? 'text-primary' : 'text-muted'} /> Display Name
+          <label className="text-xs font-semibold text-muted flex items-center gap-1.5">
+            <User size={13} className={isEditing ? 'text-primary' : 'text-muted'} /> Display name
           </label>
           <input
             type="text"
@@ -224,29 +221,27 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
             onChange={(e) => setName(e.target.value)}
             disabled={!isEditing}
             placeholder="e.g. Rahul Sharma"
-            className="w-full h-11 bg-page border border-border rounded-xl px-3.5 font-semibold text-main disabled:opacity-90"
+            className="w-full h-11 bg-page border border-border rounded-xl px-3.5 font-medium text-main disabled:opacity-90"
             required
           />
         </div>
 
-        {/* UPI Payment Configuration Card */}
         <div
-          className={`bg-surface border rounded-2xl p-4 flex flex-col gap-3 shadow-sm transition-colors ${
-            isEditing ? 'border-primary/50' : 'border-border'
+          className={`surface-card rounded-2xl p-4 flex flex-col gap-2.5 transition-colors ${
+            isEditing ? 'border-primary/50' : ''
           }`}
         >
           <div className="flex items-center justify-between">
-            <label className="text-[0.7rem] font-bold text-muted uppercase tracking-widest flex items-center gap-1.5">
+            <label className="text-xs font-semibold text-muted flex items-center gap-1.5">
               <CreditCard size={13} className={isEditing ? 'text-primary' : 'text-muted'} /> UPI ID
-              (VPA for Receiving Money)
+              (optional)
             </label>
             {upiId.trim().includes('@') && (
-              <span className="inline-flex items-center gap-1 text-[0.65rem] font-bold text-emerald-500 bg-emerald-500/12 px-2 py-0.5 rounded-full">
-                <CheckCircle2 size={11} /> Active
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500">
+                <CheckCircle2 size={12} /> Active
               </span>
             )}
           </div>
-
           <input
             type="text"
             value={upiId}
@@ -255,11 +250,9 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
             placeholder="e.g. rahul@okhdfcbank"
             className="w-full h-11 bg-page border border-border rounded-xl px-3.5 font-mono font-semibold text-main lowercase disabled:opacity-90"
           />
-
           <p className="text-xs text-muted leading-relaxed">
-            Powers 1-tap GPay/PhonePe links and dynamic table UPI QR codes when friends owe you.
+            Used to generate 1-tap UPI links and dynamic table QRs when friends settle with you.
           </p>
-
           {!isEditing && upiId.trim().includes('@') && (
             <button
               type="button"
@@ -267,9 +260,9 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
                 utils.haptic('light');
                 setShowUpiQrPreview(true);
               }}
-              className="h-10 w-full bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+              className="h-10 w-full bg-page hover:bg-subtle text-primary border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
-              <QrCode size={15} /> Preview My UPI Receive QR
+              <QrCode size={14} /> Preview my UPI QR
             </button>
           )}
         </div>
@@ -280,7 +273,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
               <button
                 type="button"
                 onClick={() => setIsEditing(false)}
-                className="h-12 flex-1 bg-surface text-main border border-border rounded-xl font-bold text-sm transition-colors"
+                className="h-11 flex-1 bg-surface text-main border border-border rounded-xl font-semibold text-sm transition-colors"
               >
                 Cancel
               </button>
@@ -288,34 +281,31 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
             <button
               type="submit"
               disabled={isSaving}
-              className="h-12 flex-1 bg-primary hover:bg-primary-hover active:scale-95 text-white rounded-xl font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+              className="h-11 flex-1 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-70"
             >
-              {isSaving && <Loader2 size={16} className="animate-spin" />}
-              {isOnboarding ? 'Complete Setup' : 'Save Changes'}
+              {isSaving && <Loader2 size={15} className="animate-spin" />}
+              {isOnboarding ? 'Complete setup' : 'Save changes'}
             </button>
           </div>
         )}
 
-        {/* Verified Credentials (Read-Only) */}
         {!isOnboarding && (
-          <div className="bg-surface border border-border rounded-2xl p-4 flex flex-col gap-3 shadow-sm mt-2">
+          <div className="surface-card rounded-2xl p-4 flex flex-col gap-3 mt-1">
             <div className="flex items-center gap-2">
-              <ShieldCheck size={16} className="text-primary" />
-              <h3 className="font-bold text-main text-xs uppercase tracking-widest">
-                Linked Account Credentials
-              </h3>
+              <ShieldCheck size={15} className="text-primary" />
+              <h2 className="font-semibold text-main text-xs">Linked credentials</h2>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="bg-page border border-border rounded-xl p-3 flex flex-col gap-1">
-                <span className="text-[0.65rem] font-bold text-muted uppercase tracking-widest flex items-center gap-1.5">
+                <span className="text-xs font-medium text-muted flex items-center gap-1.5">
                   <Mail size={12} /> Email
                 </span>
                 <span className="text-xs font-semibold text-main truncate">
-                  {email || 'Anonymous Guest'}
+                  {email || 'Anonymous guest'}
                 </span>
               </div>
               <div className="bg-page border border-border rounded-xl p-3 flex flex-col gap-1">
-                <span className="text-[0.65rem] font-bold text-muted uppercase tracking-widest flex items-center gap-1.5">
+                <span className="text-xs font-medium text-muted flex items-center gap-1.5">
                   <Smartphone size={12} /> Phone
                 </span>
                 <span className="text-xs font-semibold text-main truncate">
@@ -326,25 +316,23 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
           </div>
         )}
 
-        {/* DANGER ZONE */}
         {!isOnboarding && !isEditing && (
-          <div className="mt-6 pt-5 border-t border-border flex flex-col items-center">
+          <div className="mt-4 pt-4 border-t border-border flex justify-center">
             <button
               type="button"
               onClick={() => setShowDeleteConfirm(true)}
-              className="text-xs font-bold text-danger hover:text-danger/80 flex items-center gap-1.5 py-2 px-4 rounded-xl hover:bg-danger/10 transition-colors"
+              className="text-xs font-semibold text-danger hover:text-danger/80 flex items-center gap-1.5 py-2 px-4 rounded-xl hover:bg-danger/10 transition-colors"
             >
-              <Trash2 size={14} /> Delete Account Permanently
+              <Trash2 size={14} /> Delete account permanently
             </button>
           </div>
         )}
       </form>
 
-      {/* PERSONAL UPI RECEIVE QR MODAL */}
       <BottomSheet
         isOpen={showUpiQrPreview}
         onClose={() => setShowUpiQrPreview(false)}
-        title="My UPI Receive QR"
+        title="My UPI receive QR"
       >
         <div className="flex flex-col items-center pb-4">
           <p className="text-xs text-muted text-center mb-5 max-w-xs leading-relaxed">
@@ -352,11 +340,11 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
             <strong className="text-main">{name || 'you'}</strong> directly.
           </p>
           {personalUpiUri && (
-            <div className="bg-white p-5 rounded-3xl shadow-md border border-border mb-4">
+            <div className="bg-white p-5 rounded-3xl border border-border mb-4">
               <QRCode value={personalUpiUri} size={210} />
             </div>
           )}
-          <span className="text-xs font-mono font-bold text-primary bg-primary/10 px-3 py-1.5 rounded-lg">
+          <span className="text-xs font-mono font-semibold text-primary bg-primary/10 px-3 py-1.5 rounded-lg">
             {upiId}
           </span>
         </div>

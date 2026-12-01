@@ -1,25 +1,26 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+import {
+  CheckCircle2,
+  Download,
+  Lock,
+  PieChart,
+  Sparkles,
+  Store,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
-import { utils, showToast } from '../lib/utils';
+import { FREE_MONTHLY_AI_SCANS, useUserEntitlement } from '../lib/entitlements';
+import { exportOrShareBlob } from '../lib/fileExport';
+import { utils } from '../lib/utils';
 import BrandLoader from './ui/BrandLoader';
 import ProUpgradeSheet from './ui/ProUpgradeSheet';
-import {
-  BarChart3,
-  Sparkles,
-  TrendingUp,
-  Store,
-  Users,
-  Lock,
-  CheckCircle2,
-  PieChart,
-  Download,
-} from 'lucide-react';
 
 interface VenueStat {
-  venue_name: string | null;
+  venue_name: string;
   visits: number;
   total_spent: number;
 }
@@ -36,14 +37,31 @@ interface CategoryAuditStat {
 }
 
 interface CachedAnalyticsData {
-  isPro: boolean;
-  proExpiresAt: string | null;
-  scansUsed: number;
   venueStats: VenueStat[];
   topDebtors: DebtorStat[];
   totalSettledSpend: number;
   totalSessionsHosted: number;
   categoryAudit: CategoryAuditStat;
+}
+
+interface HostedSessionRow {
+  id: string;
+  service_charge_rate: number | string | null;
+  is_sc_applicable: boolean | null;
+}
+
+interface AnalyticsItemRow {
+  session_id: string;
+  qty: number | string | null;
+  price: number | string | null;
+  tax_preset_id: string | null;
+  apply_sc: boolean | null;
+}
+
+interface AnalyticsTaxRow {
+  id: string;
+  name: string | null;
+  rate: number | string | null;
 }
 
 interface Props {
@@ -54,13 +72,10 @@ interface Props {
 export default function Analytics({ user }: Props) {
   const cacheKey = `analytics_${user?.id || 'guest'}`;
   const cached = swrCache.get<CachedAnalyticsData>(cacheKey);
+  const entitlement = useUserEntitlement(user && !user.is_anonymous ? user.id : null);
 
   const [isLoading, setIsLoading] = useState(!cached);
-  const [isPro, setIsPro] = useState(cached?.isPro || false);
-  const [proExpiresAt, setProExpiresAt] = useState<string | null>(cached?.proExpiresAt || null);
-  const [scansUsed, setScansUsed] = useState(cached?.scansUsed || 0);
   const [showUpgradeSheet, setShowUpgradeSheet] = useState(false);
-
   const [venueStats, setVenueStats] = useState<VenueStat[]>(cached?.venueStats || []);
   const [topDebtors, setTopDebtors] = useState<DebtorStat[]>(cached?.topDebtors || []);
   const [totalSettledSpend, setTotalSettledSpend] = useState(cached?.totalSettledSpend || 0);
@@ -75,12 +90,7 @@ export default function Analytics({ user }: Props) {
       return;
     }
 
-    const [profileRes, venueRes, creditorRes, sessionsRes] = await Promise.all([
-      supabase
-        .from('profiles')
-        .select('ai_scans_used, last_scan_reset, pro_expires_at')
-        .eq('id', user.id)
-        .maybeSingle(),
+    const [venueRes, creditorRes, sessionsRes] = await Promise.all([
       supabase
         .from('personal_analytics')
         .select('venue_name, visits, total_spent')
@@ -100,38 +110,45 @@ export default function Analytics({ user }: Props) {
         .limit(40),
     ]);
 
-    const now = new Date();
-    const exp = profileRes.data?.pro_expires_at || null;
-    const nextIsPro = Boolean(exp && new Date(exp) > now);
-    const nextScansUsed = profileRes.data?.ai_scans_used || 0;
-
-    const mappedVenues: VenueStat[] = (venueRes.data || []).map((v: any) => ({
-      venue_name: v.venue_name || 'Unnamed Venue',
+    const mappedVenues: VenueStat[] = (
+      (venueRes.data || []) as {
+        venue_name: string | null;
+        visits: number | string | null;
+        total_spent: number | string | null;
+      }[]
+    ).map((v) => ({
+      venue_name: v.venue_name || 'Unnamed venue',
       visits: Number(v.visits || 1),
       total_spent: Number(v.total_spent || 0),
     }));
+
     const nextSettledSpend = mappedVenues.reduce((acc, row) => acc + row.total_spent, 0);
 
-    const mappedDebtors: DebtorStat[] = (creditorRes.data || []).map((d: any) => ({
-      debtor_name: d.debtor_name,
+    const mappedDebtors: DebtorStat[] = (
+      (creditorRes.data || []) as {
+        debtor_name: string | null;
+        total_owed: number | string | null;
+      }[]
+    ).map((d) => ({
+      debtor_name: d.debtor_name || 'Guest',
       total_owed: Number(d.total_owed || 0),
     }));
 
-    const hostedRows = sessionsRes.data || [];
+    const hostedRows = (sessionsRes.data || []) as HostedSessionRow[];
     const nextHosted = hostedRows.length;
 
-    // Compute Category Spend Audit across hosted sessions
     let foodBase = 0;
     let liquorAndHighTaxBase = 0;
     let taxesAndSc = 0;
 
     if (hostedRows.length > 0) {
-      const sessionIds = hostedRows.map((s: any) => s.id);
+      const sessionIds = hostedRows.map((s) => s.id);
       const scRateBySession = new Map<string, number>();
-      hostedRows.forEach((s: any) => {
-        const rawRate = Number(s.service_charge_rate || 0);
-        const normRate = rawRate > 1 ? rawRate / 100 : rawRate;
-        scRateBySession.set(s.id, s.is_sc_applicable ? normRate : 0);
+      hostedRows.forEach((s) => {
+        scRateBySession.set(
+          s.id,
+          s.is_sc_applicable ? utils.normalizeScRate(s.service_charge_rate) : 0
+        );
       });
 
       const [itemsRes, taxesRes] = await Promise.all([
@@ -143,25 +160,24 @@ export default function Analytics({ user }: Props) {
       ]);
 
       const taxMap = new Map<string, { name: string; rate: number }>();
-      (taxesRes.data || []).forEach((t: any) => {
+      ((taxesRes.data || []) as AnalyticsTaxRow[]).forEach((t) => {
         taxMap.set(t.id, { name: t.name || '', rate: Number(t.rate || 0) });
       });
 
-      (itemsRes.data || []).forEach((item: any) => {
+      ((itemsRes.data || []) as AnalyticsItemRow[]).forEach((item) => {
         const base = Number(item.qty || 1) * Number(item.price || 0);
-        const preset = taxMap.get(item.tax_preset_id);
+        const preset = item.tax_preset_id ? taxMap.get(item.tax_preset_id) : undefined;
         const rate = preset ? preset.rate : 5;
         const name = preset ? preset.name.toLowerCase() : '';
         const scRate = item.apply_sc !== false ? scRateBySession.get(item.session_id) || 0 : 0;
-
         const isLiquorOrSin =
           rate > 5 || /alcohol|liquor|vat|beer|wine|tobacco|sin|aerated/i.test(name);
+
         if (isLiquorOrSin) {
           liquorAndHighTaxBase += base;
         } else {
           foodBase += base;
         }
-
         const itemSc = base * scRate;
         const itemTax = (base + itemSc) * (rate / 100);
         taxesAndSc += itemSc + itemTax;
@@ -174,9 +190,6 @@ export default function Analytics({ user }: Props) {
       taxesAndSc: utils.round2(taxesAndSc),
     };
 
-    setProExpiresAt(exp);
-    setIsPro(nextIsPro);
-    setScansUsed(nextScansUsed);
     setVenueStats(mappedVenues);
     setTotalSettledSpend(nextSettledSpend);
     setTopDebtors(mappedDebtors);
@@ -184,16 +197,12 @@ export default function Analytics({ user }: Props) {
     setCategoryAudit(nextCategoryAudit);
 
     swrCache.set<CachedAnalyticsData>(cacheKey, {
-      isPro: nextIsPro,
-      proExpiresAt: exp,
-      scansUsed: nextScansUsed,
       venueStats: mappedVenues,
       topDebtors: mappedDebtors,
       totalSettledSpend: nextSettledSpend,
       totalSessionsHosted: nextHosted,
       categoryAudit: nextCategoryAudit,
     });
-
     setIsLoading(false);
   }, [user, cacheKey]);
 
@@ -201,7 +210,7 @@ export default function Analytics({ user }: Props) {
     fetchAnalytics();
   }, [fetchAnalytics]);
 
-  const handleExportCsv = () => {
+  const handleExportCsv = async () => {
     utils.haptic('light');
     const lines = [
       'Category / Venue,Metric,Amount (INR)',
@@ -210,21 +219,23 @@ export default function Analytics({ user }: Props) {
       `Category Audit,GST / VAT & Service Charges Paid,${categoryAudit.taxesAndSc.toFixed(2)}`,
       ...venueStats.map(
         (v) =>
-          `"${(v.venue_name || 'Venue').replace(/"/g, '""')}",${v.visits} visits,${v.total_spent.toFixed(2)}`
+          `"${v.venue_name.replace(/"/g, '""')}",${v.visits} visits,${v.total_spent.toFixed(2)}`
       ),
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.download = `Ekwly_Analytics_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.href = URL.createObjectURL(blob);
-    a.click();
-    showToast('Expense Analytics CSV downloaded!', 'success');
+    await exportOrShareBlob({
+      blob,
+      fileName: `Ekwly_Analytics_${new Date().toISOString().slice(0, 10)}.csv`,
+      mimeType: 'text/csv',
+      mode: 'download',
+      downloadToast: 'Analytics CSV downloaded.',
+    });
   };
 
   if (isLoading) {
     return (
       <div className="flex h-full flex-1 items-center justify-center p-12">
-        <BrandLoader fullScreen label="Loading Insights..." />
+        <BrandLoader fullScreen label="Loading insights..." />
       </div>
     );
   }
@@ -237,110 +248,117 @@ export default function Analytics({ user }: Props) {
   );
 
   return (
-    <div className="w-full flex flex-col flex-1 px-4 py-6 md:px-8 bg-page pb-28 relative">
+    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-page pb-28">
       <ProUpgradeSheet
         isOpen={showUpgradeSheet}
         onClose={() => setShowUpgradeSheet(false)}
         userId={user?.id}
         userEmail={user?.email}
         userName={user?.user_metadata?.full_name}
-        onActivated={fetchAnalytics}
+        onActivated={() => {
+          entitlement.refresh();
+          fetchAnalytics();
+        }}
       />
 
-      <div className="flex flex-col items-center mb-6 mt-2 text-center">
-        <div className="w-16 h-16 rounded-full bg-primary-light text-primary flex items-center justify-center font-bold mb-4 shadow-sm">
-          <BarChart3 size={28} />
+      {/* Compact Editorial Header */}
+      <div className="flex items-start justify-between gap-3 mb-5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-main tracking-tight">Insights</h1>
+            {entitlement.isPro && (
+              <span className="px-2 py-0.5 text-[0.65rem] font-bold bg-amber-500/15 text-amber-500 border border-amber-500/30 rounded-full">
+                Pro
+              </span>
+            )}
+          </div>
+          <p className="text-muted text-xs mt-0.5">Dining spend, tax breakdown, and top venues</p>
         </div>
-        <div className="flex items-center gap-2">
-          <h2 className="text-2xl font-bold text-main tracking-tight">Personal Analytics</h2>
-          {isPro && (
-            <span className="px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-widest bg-amber-500/15 text-amber-500 border border-amber-500/30 rounded-full">
-              PRO
-            </span>
-          )}
-        </div>
-        <p className="text-muted text-sm font-medium mt-1">
-          Your lifetime dining insights, tax audit &amp; venue frequency
-        </p>
+
+        {entitlement.isPro && (
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="h-9 px-3 surface-card hover:border-primary/40 text-main rounded-xl font-semibold text-xs flex items-center gap-1.5 shrink-0 transition-colors"
+          >
+            <Download size={14} className="text-primary" /> Export CSV
+          </button>
+        )}
       </div>
 
-      {/* QUOTA & SUBSCRIPTION STATUS CARD */}
-      <div className="bg-surface border border-border rounded-2xl p-5 mb-6 shadow-sm flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles size={18} className="text-primary" />
-            <span className="text-xs font-bold uppercase tracking-widest text-muted">
-              AI Magic Scan Quota
-            </span>
+      {/* AI Magic Scan Quota */}
+      <div className="surface-card rounded-2xl p-4 mb-4 flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Sparkles size={15} className="text-primary" />
+            <span className="text-xs font-semibold text-main">AI Magic Scan quota</span>
           </div>
           <span className="text-xs font-bold text-primary tabular-nums">
-            {isPro ? 'Unlimited (Pro Active)' : `${Math.min(scansUsed, 3)} / 3 Free Used`}
+            {entitlement.isPro
+              ? 'Unlimited (Pro)'
+              : `${Math.min(entitlement.scansUsed, FREE_MONTHLY_AI_SCANS)} / ${FREE_MONTHLY_AI_SCANS} used`}
           </span>
         </div>
-
-        <div className="w-full h-2.5 bg-page rounded-full overflow-hidden border border-border">
+        <div className="w-full h-2 bg-page rounded-full overflow-hidden border border-border">
           <div
             className="h-full bg-primary transition-all duration-500"
-            style={{ width: isPro ? '100%' : `${Math.min((scansUsed / 3) * 100, 100)}%` }}
+            style={{
+              width: entitlement.isPro
+                ? '100%'
+                : `${Math.min((entitlement.scansUsed / FREE_MONTHLY_AI_SCANS) * 100, 100)}%`,
+            }}
           />
         </div>
-
-        {isPro && proExpiresAt && (
-          <p className="text-xs text-muted font-medium">
-            Pro entitlement active until{' '}
-            <strong className="text-main">{new Date(proExpiresAt).toLocaleDateString()}</strong>
+        {entitlement.isPro && entitlement.proExpiresAt && (
+          <p className="text-xs text-muted">
+            Active through{' '}
+            <strong className="text-main">
+              {new Date(entitlement.proExpiresAt).toLocaleDateString()}
+            </strong>
           </p>
         )}
       </div>
 
-      {/* KPI SUMMARY GRID */}
-      <div className="grid grid-cols-2 gap-3 mb-6">
-        <div className="bg-surface border border-border rounded-2xl p-4 shadow-sm flex flex-col">
-          <div className="flex items-center gap-1.5 text-muted mb-1">
-            <TrendingUp size={16} className="text-primary" />
-            <span className="text-[0.65rem] font-bold uppercase tracking-widest">
-              Settled Spend
-            </span>
-          </div>
-          <span className="text-xl font-extrabold text-main tabular-nums">
+      {/* KPI Summary Grid */}
+      <div className="grid grid-cols-2 gap-3 mb-5">
+        <div className="surface-card rounded-2xl p-4 flex flex-col gap-1">
+          <span className="text-xs font-medium text-muted flex items-center gap-1.5">
+            <TrendingUp size={14} className="text-primary" /> Settled spend
+          </span>
+          <span className="text-xl font-bold text-main tabular-nums">
             {utils.formatMoney(totalSettledSpend)}
           </span>
         </div>
-
-        <div className="bg-surface border border-border rounded-2xl p-4 shadow-sm flex flex-col">
-          <div className="flex items-center gap-1.5 text-muted mb-1">
-            <Store size={16} className="text-success" />
-            <span className="text-[0.65rem] font-bold uppercase tracking-widest">Rooms Hosted</span>
-          </div>
-          <span className="text-xl font-extrabold text-main tabular-nums">
-            {totalSessionsHosted}
+        <div className="surface-card rounded-2xl p-4 flex flex-col gap-1">
+          <span className="text-xs font-medium text-muted flex items-center gap-1.5">
+            <Store size={14} className="text-success" /> Rooms hosted
           </span>
+          <span className="text-xl font-bold text-main tabular-nums">{totalSessionsHosted}</span>
         </div>
       </div>
 
-      {/* PRO PAYWALL GATE OR FULL CHARTS */}
-      {!isPro ? (
-        <div className="bg-surface border border-primary/25 rounded-3xl p-6 text-center shadow-sm flex flex-col items-center">
-          <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-4">
-            <Lock size={22} />
+      {!entitlement.isPro ? (
+        <div className="surface-card rounded-2xl p-6 text-center flex flex-col items-center">
+          <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3.5">
+            <Lock size={20} />
           </div>
-          <h3 className="text-lg font-extrabold text-main mb-1">Unlock Deep Dining Insights</h3>
-          <p className="text-sm text-muted mb-5 max-w-xs leading-relaxed">
-            Get a ₹49 7-Day Trip Pass or Ekwly Pro to unlock your Food vs. Liquor tax audit, top
-            dining venues, and unlimited AI receipt scans.
+          <h2 className="text-base font-bold text-main mb-1">Unlock dining &amp; tax analytics</h2>
+          <p className="text-xs text-muted mb-5 max-w-xs leading-relaxed">
+            Start with a ₹49 7-day Trip Pass or Ekwly Pro for food vs. liquor tax audits, top
+            venues, and unlimited AI receipt scans.
           </p>
-          <ul className="flex flex-col gap-2.5 text-left w-full bg-page border border-border rounded-2xl p-4 mb-6">
-            <li className="flex items-center gap-2 text-sm font-medium text-main">
-              <CheckCircle2 size={16} className="text-success shrink-0" /> Food vs. Liquor vs. Tax
-              &amp; S.C. Spend Audit
+          <ul className="flex flex-col gap-2 text-left w-full bg-page border border-border rounded-xl p-4 mb-5">
+            <li className="flex items-center gap-2 text-xs font-medium text-main">
+              <CheckCircle2 size={15} className="text-success shrink-0" /> Food vs. liquor vs. tax
+              &amp; S.C. spend audit
             </li>
-            <li className="flex items-center gap-2 text-sm font-medium text-main">
-              <CheckCircle2 size={16} className="text-success shrink-0" /> Top Venues &amp; Debtor
-              Leaderboards
+            <li className="flex items-center gap-2 text-xs font-medium text-main">
+              <CheckCircle2 size={15} className="text-success shrink-0" /> Top dining venues &amp;
+              debtor breakdown
             </li>
-            <li className="flex items-center gap-2 text-sm font-medium text-main">
-              <CheckCircle2 size={16} className="text-success shrink-0" /> Unlimited AI Magic Scans
-              &amp; CSV Export
+            <li className="flex items-center gap-2 text-xs font-medium text-main">
+              <CheckCircle2 size={15} className="text-success shrink-0" /> Unlimited AI Magic Scans
+              &amp; CSV export
             </li>
           </ul>
           <button
@@ -349,41 +367,31 @@ export default function Analytics({ user }: Props) {
               utils.haptic('medium');
               setShowUpgradeSheet(true);
             }}
-            className="w-full h-12 premium-gradient-card text-white rounded-xl font-bold text-sm flex items-center justify-center shadow-sm active:scale-95 transition-transform"
+            className="w-full h-11 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-sm transition-colors"
           >
-            View Plans — Starting at ₹49
+            View plans — starting at ₹49
           </button>
         </div>
       ) : (
-        <div className="flex flex-col gap-6">
-          {/* CATEGORY SPEND & TAX AUDIT CARD */}
-          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-muted uppercase tracking-widest flex items-center gap-2">
-                <PieChart size={15} className="text-primary" /> Category &amp; Tax Audit
-              </h3>
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="text-xs font-bold text-primary flex items-center gap-1 hover:underline"
-              >
-                <Download size={13} /> Export CSV
-              </button>
-            </div>
-
+        <div className="flex flex-col gap-5">
+          {/* Category Spend & Tax Audit */}
+          <div className="surface-card rounded-2xl p-4 flex flex-col gap-4">
+            <h2 className="text-xs font-semibold text-muted flex items-center gap-1.5">
+              <PieChart size={14} className="text-primary" /> Category &amp; tax audit
+            </h2>
             {[
               {
-                label: 'Food & Regular Dining (≤5% GST)',
+                label: 'Food & dining (≤5% GST)',
                 val: categoryAudit.foodBase,
                 color: 'bg-primary',
               },
               {
-                label: 'Liquor, Bar & Sin Items (>5% VAT/GST)',
+                label: 'Liquor & high-tax items (>5%)',
                 val: categoryAudit.liquorAndHighTaxBase,
                 color: 'bg-amber-500',
               },
               {
-                label: 'Total GST, VAT & Service Charges',
+                label: 'Total GST, VAT & service charges',
                 val: categoryAudit.taxesAndSc,
                 color: 'bg-rose-500',
               },
@@ -392,17 +400,17 @@ export default function Analytics({ user }: Props) {
               return (
                 <div key={idx} className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between text-xs sm:text-sm">
-                    <span className="font-semibold text-main truncate pr-2">{row.label}</span>
-                    <span className="font-bold text-main tabular-nums shrink-0">
+                    <span className="font-medium text-main truncate pr-2">{row.label}</span>
+                    <span className="font-semibold text-main tabular-nums shrink-0">
                       {utils.formatMoney(row.val)}{' '}
-                      <span className="text-xs text-muted font-medium">({pct}%)</span>
+                      <span className="text-xs text-muted font-normal">({pct}%)</span>
                     </span>
                   </div>
                   <div className="w-full h-2 bg-page rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
                       animate={{ width: `${Math.max(pct, 4)}%` }}
-                      transition={{ duration: 0.5, delay: idx * 0.06 }}
+                      transition={{ duration: 0.45, delay: idx * 0.05 }}
                       className={`h-full rounded-full ${row.color}`}
                     />
                   </div>
@@ -411,32 +419,29 @@ export default function Analytics({ user }: Props) {
             })}
           </div>
 
-          {/* TOP VENUES CHART */}
-          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+          {/* Top Venues */}
+          <div className="surface-card rounded-2xl p-4 flex flex-col gap-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-muted uppercase tracking-widest flex items-center gap-2">
-                <Store size={15} className="text-primary" /> Top Dining Venues
-              </h3>
-              <span className="text-xs text-muted font-medium">By settled spend</span>
+              <h2 className="text-xs font-semibold text-muted flex items-center gap-1.5">
+                <Store size={14} className="text-primary" /> Top dining venues
+              </h2>
+              <span className="text-xs text-muted">Settled spend</span>
             </div>
-
             {venueStats.length === 0 ? (
-              <p className="text-sm text-muted py-6 text-center">
-                No settled venue data yet. Complete and settle a session to see your breakdown!
+              <p className="text-xs text-muted py-4 text-center">
+                Complete and settle a session to see your venue breakdown.
               </p>
             ) : (
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3.5">
                 {venueStats.map((v, idx) => {
                   const pct = Math.max((v.total_spent / maxVenueSpend) * 100, 6);
                   return (
                     <div key={idx} className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="font-semibold text-main truncate pr-2">
-                          {v.venue_name}
-                        </span>
-                        <span className="font-bold text-main tabular-nums shrink-0">
+                      <div className="flex items-center justify-between text-xs sm:text-sm">
+                        <span className="font-medium text-main truncate pr-2">{v.venue_name}</span>
+                        <span className="font-semibold text-main tabular-nums shrink-0">
                           {utils.formatMoney(v.total_spent)}{' '}
-                          <span className="text-xs text-muted font-medium">
+                          <span className="text-xs text-muted font-normal">
                             ({v.visits} {v.visits === 1 ? 'visit' : 'visits'})
                           </span>
                         </span>
@@ -445,7 +450,7 @@ export default function Analytics({ user }: Props) {
                         <motion.div
                           initial={{ width: 0 }}
                           animate={{ width: `${pct}%` }}
-                          transition={{ duration: 0.5, delay: idx * 0.06 }}
+                          transition={{ duration: 0.45, delay: idx * 0.05 }}
                           className="h-full bg-primary rounded-full"
                         />
                       </div>
@@ -456,30 +461,27 @@ export default function Analytics({ user }: Props) {
             )}
           </div>
 
-          {/* TOP DEBTORS LEADERBOARD */}
-          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+          {/* Outstanding Debtors */}
+          <div className="surface-card rounded-2xl p-4 flex flex-col gap-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-muted uppercase tracking-widest flex items-center gap-2">
-                <Users size={15} className="text-success" /> Top Outstanding Debtors
-              </h3>
-              <span className="text-xs text-muted font-medium">Unsettled</span>
+              <h2 className="text-xs font-semibold text-muted flex items-center gap-1.5">
+                <Users size={14} className="text-success" /> Top outstanding balances
+              </h2>
+              <span className="text-xs text-muted">Unsettled</span>
             </div>
-
             {topDebtors.length === 0 ? (
-              <p className="text-sm text-muted py-6 text-center">
-                Everyone has settled up with you!
+              <p className="text-xs text-muted py-4 text-center">
+                Everyone has settled up with you.
               </p>
             ) : (
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3.5">
                 {topDebtors.map((d, idx) => {
                   const pct = Math.max((d.total_owed / maxDebtorAmount) * 100, 6);
                   return (
                     <div key={idx} className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="font-semibold text-main truncate pr-2">
-                          {d.debtor_name}
-                        </span>
-                        <span className="font-bold text-success tabular-nums shrink-0">
+                      <div className="flex items-center justify-between text-xs sm:text-sm">
+                        <span className="font-medium text-main truncate pr-2">{d.debtor_name}</span>
+                        <span className="font-semibold text-success tabular-nums shrink-0">
                           +{utils.formatMoney(d.total_owed)}
                         </span>
                       </div>
@@ -487,7 +489,7 @@ export default function Analytics({ user }: Props) {
                         <motion.div
                           initial={{ width: 0 }}
                           animate={{ width: `${pct}%` }}
-                          transition={{ duration: 0.5, delay: idx * 0.06 }}
+                          transition={{ duration: 0.45, delay: idx * 0.05 }}
                           className="h-full bg-success rounded-full"
                         />
                       </div>

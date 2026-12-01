@@ -24,7 +24,7 @@ import {
   Edit3,
   Share,
   Copy,
-  Sparkles,
+  UserCheck,
   WifiOff,
   HelpCircle,
 } from 'lucide-react';
@@ -664,7 +664,7 @@ export default function AppRouter() {
                   onClick={handleSignOut}
                   className="w-full min-h-12 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors text-sm"
                 >
-                  <Sparkles size={17} /> Link Google or Email Account
+                  <UserCheck size={17} /> Link Google or Email account
                 </button>
               )}
 
