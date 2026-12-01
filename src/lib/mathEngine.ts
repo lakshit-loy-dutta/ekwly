@@ -24,6 +24,7 @@ export interface EngineParams {
   scTaxPresetId: string; // 'none', 'inherit', or a specific preset UUID
   isScApplicable?: boolean;
   serviceChargeRate: number;
+  roundOffOverride?: number | null;
 }
 
 export interface ItemBreakdownResult {
@@ -144,6 +145,7 @@ export const mathEngine = {
       scTaxPresetId,
       isScApplicable,
       serviceChargeRate,
+      roundOffOverride = null,
     } = params;
 
     const effectiveScRate =
@@ -292,10 +294,18 @@ export const mathEngine = {
       totalItemDiscounts + preTaxBillDiscount + postTaxDiscount
     );
 
-    // Step 5: POS Round-Off
+    // Step 5: POS Round-Off (Auto nearest rupee OR explicit manual/scanned override)
     const finalRawTotal = Math.max(0, grossTotal - postTaxDiscount);
-    const roundedGrandTotal = Math.round(finalRawTotal);
-    globalSummary.roundOff = utils.round2(roundedGrandTotal - finalRawTotal);
+    const hasOverride =
+      roundOffOverride !== null &&
+      roundOffOverride !== undefined &&
+      Number.isFinite(roundOffOverride);
+    const roundedGrandTotal = hasOverride
+      ? utils.round2(Math.max(0, finalRawTotal + roundOffOverride))
+      : Math.round(finalRawTotal);
+    globalSummary.roundOff = hasOverride
+      ? utils.round2(roundOffOverride)
+      : utils.round2(roundedGrandTotal - finalRawTotal);
     globalSummary.grandTotal = roundedGrandTotal;
 
     const distributionMultiplier = grossTotal > 0 ? roundedGrandTotal / grossTotal : 1;

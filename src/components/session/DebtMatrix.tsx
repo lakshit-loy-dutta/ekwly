@@ -20,7 +20,8 @@ interface Props {
   handleExportPDF: (
     mode?: 'download' | 'share',
     upiMap?: Record<string, string>,
-    qrSvgMap?: Record<string, SVGElement | null>
+    qrSvgMap?: Record<string, SVGElement | null>,
+    transferQrSvgMap?: Record<string, SVGElement | null>
   ) => void;
   handleUnlockSession: () => void;
   handleGoHome: () => void;

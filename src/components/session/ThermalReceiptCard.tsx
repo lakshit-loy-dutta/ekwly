@@ -62,7 +62,7 @@ interface Props {
   onOpenMagicScan: () => void;
   onOpenAddItem: () => void;
   onEditItem: (item: BillItem) => void;
-  onOpenRuleSheet: (sheet: 'sc' | 'discount' | 'taxes') => void;
+  onOpenRuleSheet: (sheet: 'sc' | 'discount' | 'taxes' | 'roundoff') => void;
 }
 
 export default function ThermalReceiptCard({
@@ -315,7 +315,19 @@ export default function ThermalReceiptCard({
             )
           )}
 
-          {gs.roundOff !== 0 && (
+          {isHost ? (
+            <button
+              type="button"
+              onClick={() => onOpenRuleSheet('roundoff')}
+              className="flex justify-between py-1 w-full text-left hover:opacity-80"
+            >
+              <span className="text-muted underline decoration-dotted">POS round off</span>
+              <span className="font-semibold text-main tabular-nums">
+                {gs.roundOff > 0 ? '+' : ''}
+                {utils.formatMoney(gs.roundOff)}
+              </span>
+            </button>
+          ) : gs.roundOff !== 0 ? (
             <div className="flex justify-between py-1">
               <span className="text-muted">POS round off</span>
               <span className="font-semibold text-main tabular-nums">
@@ -323,7 +335,7 @@ export default function ThermalReceiptCard({
                 {utils.formatMoney(gs.roundOff)}
               </span>
             </div>
-          )}
+          ) : null}
 
           <div className="pos-double-line my-2" />
           <div className="flex justify-between items-baseline pt-1">

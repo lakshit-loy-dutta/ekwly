@@ -26,6 +26,7 @@ export interface SessionRules {
   discountMode: 'pre-tax' | 'post-tax';
   postTaxDiscountType?: 'none' | 'percentage' | 'flat';
   postTaxDiscountValue?: string;
+  roundOffOverride?: number | null;
 }
 
 export function useSession(sessionId: string | null) {

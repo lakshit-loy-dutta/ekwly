@@ -47,6 +47,7 @@ interface RawExtractedRules {
   discountMode?: string;
   postTaxDiscountType?: string;
   postTaxDiscountValue?: string;
+  roundOffOverride?: number | null;
 }
 
 interface RawExtractedReceipt {
@@ -307,6 +308,7 @@ function simulateBillTotal(params: {
     subTotal: round2(subTotal),
     serviceCharge: round2(serviceCharge),
     totalTax: round2(totalTax),
+    rawTotal: round2(grossTotal - postTaxDisc),
     grandTotal: Math.round(grossTotal - postTaxDisc),
     itemTaxableBases,
   };
@@ -651,7 +653,17 @@ function reconcileAndVerifyReceipt(params: {
     }
   }
 
-  const delta = printedGrand > 0 ? round2(sim.grandTotal - printedGrand) : 0;
+  // Step C: Preserve restaurant's exact POS round-off (e.g. floor -0.98 on 5684.98 -> 5684)
+  let computedGrand = sim.grandTotal;
+  if (printedGrand > 0 && Math.abs(printedGrand - sim.rawTotal) <= 1.05) {
+    if (Math.abs(sim.grandTotal - printedGrand) > 0.01) {
+      rules.roundOffOverride = round2(printedGrand - sim.rawTotal);
+      computedGrand = printedGrand;
+    }
+  }
+
+  const delta = printedGrand > 0 ? round2(computedGrand - printedGrand) : 0;
+
   return {
     normalized: {
       reasoning: raw.reasoning,
@@ -666,7 +678,7 @@ function reconcileAndVerifyReceipt(params: {
     },
     verification: {
       printedGrandTotal: printedGrand > 0 ? printedGrand : null,
-      computedGrandTotal: sim.grandTotal,
+      computedGrandTotal: computedGrand,
       delta,
       matchedPrintedTotal: printedGrand > 0 ? Math.abs(delta) <= 2.0 : true,
       autoSolvedScTopology,

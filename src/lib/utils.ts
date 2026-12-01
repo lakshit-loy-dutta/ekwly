@@ -149,9 +149,9 @@ export const utils = {
 
     let message: string;
     if (params.isReminder) {
-      message = `Hey ${params.debtorName}! 👋 Friendly reminder regarding your pending balance of *${formattedAmt}*${contextStr} owed to ${params.creditorName} on Ekwly.`;
+      message = `Hi ${params.debtorName}, friendly reminder regarding your pending balance of *${formattedAmt}*${contextStr} owed to ${params.creditorName} on Ekwly.`;
     } else {
-      message = `Hey ${params.debtorName}! 👋 Here is the bill split${contextStr} on Ekwly. Your exact share is *${formattedAmt}* (payable to ${params.creditorName}).`;
+      message = `Hi ${params.debtorName}, here is the bill split${contextStr} on Ekwly. Your exact share is *${formattedAmt}* (payable to ${params.creditorName}).`;
     }
 
     if (params.upiId) {

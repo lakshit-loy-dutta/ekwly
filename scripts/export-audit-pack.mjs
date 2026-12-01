@@ -129,7 +129,7 @@ const REPOMIX_PARTS = [
   {
     file: '3-views-and-router.xml',
     label: 'Top-Level Views (AppRouter, Home, ActiveSession, Friends, Ledger, Analytics, Profile)',
-    include: ['src/components/*.tsx'].join(','),
+    include: ['src/components/**/*.tsx'].join(','),
   },
 ];
 

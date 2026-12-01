@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
 import { showToast, utils } from './utils';
 import { swrCache } from './swrCache';
+import { invalidateUserEntitlement } from './entitlements';
 
 export type EkwlyPlanId = 'trip_pass_7d' | 'pro_monthly' | 'pro_yearly';
 
@@ -154,6 +155,7 @@ export async function launchProCheckout(params: {
       utils.haptic('heavy');
       swrCache.invalidate('analytics_');
       swrCache.invalidate('profile_');
+      invalidateUserEntitlement(params.userId);
       showToast(`${plan.name} payment received! Activating Pro status...`, 'success');
       if (params.onSuccess) params.onSuccess();
     },

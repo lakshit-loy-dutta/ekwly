@@ -77,6 +77,12 @@ export function useSessionMutations(deps: MutationDeps) {
               ? parseFloat(updates.postTaxDiscountValue)
               : 0
             : undefined,
+        round_off_override:
+          updates.roundOffOverride !== undefined
+            ? updates.roundOffOverride === null
+              ? null
+              : Number(updates.roundOffOverride)
+            : undefined,
       };
       Object.keys(payload).forEach((key) => payload[key] === undefined && delete payload[key]);
 

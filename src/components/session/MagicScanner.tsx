@@ -54,6 +54,7 @@ interface ScannedReceiptResponse {
     discountMode?: 'pre-tax' | 'post-tax';
     postTaxDiscountType?: 'none' | 'percentage' | 'flat';
     postTaxDiscountValue?: string;
+    roundOffOverride?: number | null;
   };
   newTaxPresets?: ScannedTaxPresetPayload[];
   items?: ScannedItemPayload[];
@@ -258,6 +259,9 @@ export default function MagicScanner({ onScanComplete }: Props) {
         isScApplicable: isScOn,
         serviceChargeRate: isScOn ? normScRate : 0,
         scTaxPresetId: isScOn ? resolvedScTaxPresetId : 'none',
+        ...(rules.roundOffOverride !== undefined
+          ? { roundOffOverride: rules.roundOffOverride }
+          : {}),
         ...(rules.discountType && rules.discountType !== 'none'
           ? {
               discountType: rules.discountType,

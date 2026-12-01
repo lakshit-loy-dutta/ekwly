@@ -153,7 +153,8 @@ function ActiveSessionContent({
   const handleExportPDF = (
     mode: 'download' | 'share' = 'download',
     upiMap: Record<string, string> = {},
-    qrSvgMap: Record<string, SVGElement | null> = {}
+    qrSvgMap: Record<string, SVGElement | null> = {},
+    transferQrSvgMap: Record<string, SVGElement | null> = {}
   ) => {
     utils.haptic('light');
     exportToPDF(
@@ -167,7 +168,8 @@ function ActiveSessionContent({
       ledger,
       mode,
       upiMap,
-      qrSvgMap
+      qrSvgMap,
+      transferQrSvgMap
     );
   };
 

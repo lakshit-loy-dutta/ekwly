@@ -41,6 +41,10 @@ function mapDbSessionRules(sessionRow: any): SessionRules {
     discountMode: rawMode,
     postTaxDiscountType: rawPostType,
     postTaxDiscountValue: rawPostVal,
+    roundOffOverride:
+      sessionRow.round_off_override !== null && sessionRow.round_off_override !== undefined
+        ? Number(sessionRow.round_off_override)
+        : null,
   };
 }
 
@@ -60,6 +64,7 @@ export function useSessionSync(sessionId: string | null) {
     discountMode: 'pre-tax',
     postTaxDiscountType: 'none',
     postTaxDiscountValue: '',
+    roundOffOverride: null,
   });
   const [taxPresets, setTaxPresets] = useState<TaxPreset[]>([]);
   const [items, setItems] = useState<BillItem[]>([]);

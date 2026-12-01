@@ -52,6 +52,7 @@ export function SessionProvider({
       scTaxPresetId: session.sessionRules.scTaxPresetId,
       isScApplicable: session.sessionRules.isScApplicable,
       serviceChargeRate: session.sessionRules.serviceChargeRate,
+      roundOffOverride: session.sessionRules.roundOffOverride ?? null,
     });
   }, [session.items, session.members, formattedClaims, session.sessionRules, session.taxPresets]);
 

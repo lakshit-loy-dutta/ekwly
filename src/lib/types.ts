@@ -139,6 +139,35 @@ export interface DatabaseItem {
   price: number;
 }
 
+export type TripGroupingMode = 'by_day' | 'continuous';
+
+export type ExpenseCategory = 'food' | 'drinks' | 'cab' | 'stay' | 'tickets' | 'other';
+
+export interface DatabaseTrip {
+  id: string;
+  name: string;
+  grouping_mode: TripGroupingMode;
+  host_id: string | null;
+  status: 'active' | 'settled' | 'archived';
+  start_date: string | null;
+  end_date: string | null;
+  created_at: string;
+}
+
+export interface TripMember {
+  id: string;
+  trip_id: string;
+  name: string;
+  user_id: string | null;
+  created_at?: string;
+}
+
+export interface QuickExpenseParty {
+  name: string;
+  user_id: string | null;
+  amount: number;
+}
+
 export interface DatabaseSession {
   id: string;
   name: string | null;
@@ -147,6 +176,11 @@ export interface DatabaseSession {
   pin: string | null;
   status: 'draft' | 'locked' | 'archived';
   created_at: string;
+  trip_id?: string | null;
+  session_kind?: 'bill' | 'quick';
+  expense_category?: ExpenseCategory | string | null;
+  expense_at?: string | null;
+  round_off_override?: number | null;
 }
 
 export interface UserProfile {

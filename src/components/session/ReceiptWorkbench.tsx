@@ -29,7 +29,9 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
   const [showRosterSheet, setShowRosterSheet] = useState(false);
   const [showScannerDrawer, setShowScannerDrawer] = useState(false);
   const [showQuotaUpsellModal, setShowQuotaUpsellModal] = useState(false);
-  const [activeRuleSheet, setActiveRuleSheet] = useState<'sc' | 'discount' | 'taxes' | null>(null);
+  const [activeRuleSheet, setActiveRuleSheet] = useState<
+    'sc' | 'discount' | 'taxes' | 'roundoff' | null
+  >(null);
   const [isItemSheetOpen, setIsItemSheetOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<BillItem | null>(null);
 

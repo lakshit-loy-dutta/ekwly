@@ -15,6 +15,7 @@ import {
   exportBentoReceiptImage,
   exportPersonalNudgeImage,
   type CreditorQrEntry,
+  type TransferQrEntry,
 } from '../../../lib/bentoReceipt';
 import type { CalculationResult } from '../../../lib/types';
 import type { DBMember } from '../../../lib/useSession';
@@ -37,7 +38,8 @@ interface Props {
   handleExportPDF: (
     mode?: 'download' | 'share',
     upiMap?: Record<string, string>,
-    qrSvgMap?: Record<string, SVGElement | null>
+    qrSvgMap?: Record<string, SVGElement | null>,
+    transferQrSvgMap?: Record<string, SVGElement | null>
   ) => void;
   handleUnlockSession: () => void;
   handleGoHome: () => void;
@@ -78,6 +80,16 @@ export default function CollectionTray(props: Props) {
     const svgMap: Record<string, SVGElement | null> = {};
     for (const c of uniqueUnsettledCreditors) {
       svgMap[c.key] = multiCreditorQrRefs.current[c.key]?.querySelector('svg') || null;
+    }
+    return svgMap;
+  };
+
+  const collectTransferQrSvgMap = () => {
+    const svgMap: Record<string, SVGElement | null> = {};
+    for (const row of props.ledger) {
+      if (!row.settled) {
+        svgMap[row.id] = personalNudgeQrRefs.current[row.id]?.querySelector('svg') || null;
+      }
     }
     return svgMap;
   };
@@ -321,12 +333,26 @@ export default function CollectionTray(props: Props) {
               totalReceivable: c.totalReceivable,
               qrSvgElement: multiCreditorQrRefs.current[c.key]?.querySelector('svg') || null,
             }));
+            const transferQrList: TransferQrEntry[] = props.ledger
+              .filter((row) => {
+                if (row.settled) return false;
+                const key = row.creditor_id || `fallback:${row.creditor_name}`;
+                return Boolean(props.upiMap[key]);
+              })
+              .map((row) => ({
+                debtorName: row.debtor_name,
+                creditorName: row.creditor_name,
+                upiId: props.upiMap[row.creditor_id || `fallback:${row.creditor_name}`],
+                amount: Number(row.amount),
+                qrSvgElement: personalNudgeQrRefs.current[row.id]?.querySelector('svg') || null,
+              }));
             exportBentoReceiptImage({
               calculationResult: props.calculationResult,
               venueName: props.venueName,
               receiptTitle: props.receiptTitle,
               ledger: props.ledger,
               creditorQrList,
+              transferQrList,
               mode: 'share',
             });
           }}
@@ -339,14 +365,28 @@ export default function CollectionTray(props: Props) {
           <button
             type="button"
             className="h-11 bg-surface hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
-            onClick={() => props.handleExportPDF('download', props.upiMap, collectQrSvgMap())}
+            onClick={() =>
+              props.handleExportPDF(
+                'download',
+                props.upiMap,
+                collectQrSvgMap(),
+                collectTransferQrSvgMap()
+              )
+            }
           >
             <DownloadCloud size={16} className="text-primary" /> Download PDF
           </button>
           <button
             type="button"
             className="h-11 bg-surface hover:bg-subtle text-main border border-border rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
-            onClick={() => props.handleExportPDF('share', props.upiMap, collectQrSvgMap())}
+            onClick={() =>
+              props.handleExportPDF(
+                'share',
+                props.upiMap,
+                collectQrSvgMap(),
+                collectTransferQrSvgMap()
+              )
+            }
           >
             <Share2 size={15} className="text-primary" /> Share PDF
           </button>

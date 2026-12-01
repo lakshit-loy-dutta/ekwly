@@ -10,6 +10,14 @@ export interface CreditorQrEntry {
   qrSvgElement?: SVGElement | null;
 }
 
+export interface TransferQrEntry {
+  debtorName: string;
+  creditorName: string;
+  upiId: string;
+  amount: number;
+  qrSvgElement?: SVGElement | null;
+}
+
 /**
  * Draws a skeuomorphic thermal receipt paper sheet with 28 serrated sawtooth teeth
  * at the top and bottom plus side ticket notches.
@@ -91,6 +99,7 @@ export async function exportBentoReceiptImage(params: {
   receiptTitle: string;
   ledger: any[];
   creditorQrList?: CreditorQrEntry[];
+  transferQrList?: TransferQrEntry[];
   creditorUpi?: string | null;
   creditorName?: string | null;
   qrSvgElement?: SVGElement | null;
@@ -103,6 +112,7 @@ export async function exportBentoReceiptImage(params: {
       receiptTitle,
       ledger,
       creditorQrList = [],
+      transferQrList = [],
       creditorUpi,
       creditorName,
       qrSvgElement,
@@ -114,7 +124,23 @@ export async function exportBentoReceiptImage(params: {
       (b) => b.totalOwed > 0
     );
 
-    // Build normalized list of all creditors who have a UPI QR
+    // Prefer exact per-debtor pre-filled QRs for 1-4 unsettled transfers;
+    // switch to open-amount creditor QRs for 5+ transfers so the ticket stays compact.
+    const resolvedTransferQrs: {
+      debtorName: string;
+      creditorName: string;
+      upiId: string;
+      amount: number;
+      img: HTMLImageElement;
+    }[] = [];
+    if (transferQrList.length > 0 && transferQrList.length <= 4) {
+      for (const entry of transferQrList) {
+        const img = await loadSvgElementAsImage(entry.qrSvgElement);
+        if (img && entry.upiId) {
+          resolvedTransferQrs.push({ ...entry, img });
+        }
+      }
+    }
     const resolvedQrEntries: {
       creditorName: string;
       upiId: string;
@@ -122,7 +148,7 @@ export async function exportBentoReceiptImage(params: {
       img: HTMLImageElement;
     }[] = [];
 
-    if (creditorQrList.length > 0) {
+    if (resolvedTransferQrs.length === 0 && creditorQrList.length > 0) {
       for (const entry of creditorQrList) {
         const img = await loadSvgElementAsImage(entry.qrSvgElement);
         if (img && entry.upiId) {
@@ -134,7 +160,7 @@ export async function exportBentoReceiptImage(params: {
           });
         }
       }
-    } else if (qrSvgElement && creditorUpi) {
+    } else if (resolvedTransferQrs.length === 0 && qrSvgElement && creditorUpi) {
       const img = await loadSvgElementAsImage(qrSvgElement);
       if (img) {
         resolvedQrEntries.push({
@@ -149,7 +175,14 @@ export async function exportBentoReceiptImage(params: {
     const width = 1080;
     const memberRowsHeight = activeMembers.length * 82;
     const ledgerRowsHeight = ledger.length > 0 ? 96 + ledger.length * 74 : 0;
-    const qrSectionHeight = resolvedQrEntries.length * 290;
+    const transferGridRows =
+      resolvedTransferQrs.length === 1 ? 1 : Math.ceil(resolvedTransferQrs.length / 2);
+    const qrSectionHeight =
+      resolvedTransferQrs.length === 1
+        ? 290
+        : resolvedTransferQrs.length > 1
+          ? 56 + transferGridRows * 384
+          : resolvedQrEntries.length * 290;
     const sheetH = 620 + memberRowsHeight + ledgerRowsHeight + qrSectionHeight;
     const height = sheetH + 120;
 
@@ -293,7 +326,85 @@ export async function exportBentoReceiptImage(params: {
       });
     }
 
-    // 5. Embedded UPI QR Blocks for Every Unsettled Creditor with a Linked UPI ID
+    // 5A. Per-Transfer Pre-Filled UPI QRs (1-4 unsettled transfers)
+    if (resolvedTransferQrs.length === 1) {
+      const tq = resolvedTransferQrs[0];
+      cursorY += 22;
+      ctx.fillStyle = '#0B1322';
+      ctx.strokeStyle = '#0080FF';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(sheetX + 52, cursorY, sheetW - 104, 260, 24);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(sheetX + 78, cursorY + 22, 216, 216, 18);
+      ctx.fill();
+      ctx.drawImage(tq.img, sheetX + 92, cursorY + 36, 188, 188);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#10B981';
+      ctx.font = '800 20px monospace';
+      ctx.fillText(`PRE-FILLED FOR ${utils.formatMoney(tq.amount)}`, sheetX + 324, cursorY + 72);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 31px Inter, system-ui, sans-serif';
+      ctx.fillText(
+        `${tq.debtorName} → ${tq.creditorName}`.slice(0, 32),
+        sheetX + 324,
+        cursorY + 120
+      );
+      ctx.fillStyle = '#93C5FD';
+      ctx.font = '700 23px monospace';
+      ctx.fillText(`UPI: ${tq.upiId}`, sheetX + 324, cursorY + 166);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '600 19px Inter, system-ui, sans-serif';
+      ctx.fillText('GPay • PhonePe • Paytm • BHIM', sheetX + 324, cursorY + 210);
+      cursorY += 268;
+    } else if (resolvedTransferQrs.length > 1) {
+      cursorY += 28;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = '800 20px monospace';
+      ctx.fillText('SCAN YOUR OWN PRE-FILLED UPI QR', sheetX + 52, cursorY);
+      cursorY += 22;
+      const colGap = 24;
+      const cardW = (sheetW - 104 - colGap) / 2;
+      const cardH = 362;
+      resolvedTransferQrs.forEach((tq, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const cx = sheetX + 52 + col * (cardW + colGap);
+        const cy = cursorY + row * (cardH + 22);
+        ctx.fillStyle = '#0B1322';
+        ctx.strokeStyle = '#0080FF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, cardW, cardH, 20);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 24px Inter, system-ui, sans-serif';
+        ctx.fillText(`${tq.debtorName} → ${tq.creditorName}`.slice(0, 22), cx + cardW / 2, cy + 40);
+        ctx.fillStyle = '#10B981';
+        ctx.font = '800 26px monospace';
+        ctx.fillText(utils.formatMoney(tq.amount), cx + cardW / 2, cy + 74);
+        const qrBox = 200;
+        const qrX = cx + (cardW - qrBox) / 2;
+        const qrY = cy + 94;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.roundRect(qrX, qrY, qrBox, qrBox, 14);
+        ctx.fill();
+        ctx.drawImage(tq.img, qrX + 12, qrY + 12, qrBox - 24, qrBox - 24);
+        ctx.fillStyle = '#93C5FD';
+        ctx.font = '600 18px monospace';
+        ctx.fillText(tq.upiId.slice(0, 28), cx + cardW / 2, cy + 332);
+      });
+      cursorY += transferGridRows * (cardH + 22);
+    }
+
+    // 5B. Fallback Open-Amount Creditor UPI QRs (when 5+ unsettled transfers)
     for (const qrEntry of resolvedQrEntries) {
       cursorY += 22;
       ctx.fillStyle = '#0B1322';
@@ -313,15 +424,11 @@ export async function exportBentoReceiptImage(params: {
       ctx.textAlign = 'left';
       ctx.fillStyle = '#38BDF8';
       ctx.font = '800 20px monospace';
-      ctx.fillText('SCAN TO PAY VIA ANY UPI APP', sheetX + 324, cursorY + 72);
+      ctx.fillText('OPEN-AMOUNT UPI QR — ENTER YOUR SHARE', sheetX + 324, cursorY + 72);
 
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '800 32px Inter, system-ui, sans-serif';
-      const headerLabel =
-        qrEntry.totalReceivable > 0
-          ? `Pay ${qrEntry.creditorName} (${utils.formatMoney(qrEntry.totalReceivable)} total)`
-          : `Pay ${qrEntry.creditorName}`;
-      ctx.fillText(headerLabel.slice(0, 34), sheetX + 324, cursorY + 120);
+      ctx.fillText(`Pay ${qrEntry.creditorName}`.slice(0, 34), sheetX + 324, cursorY + 120);
 
       ctx.fillStyle = '#93C5FD';
       ctx.font = '700 24px monospace';
@@ -329,7 +436,11 @@ export async function exportBentoReceiptImage(params: {
 
       ctx.fillStyle = '#94A3B8';
       ctx.font = '600 19px Inter, system-ui, sans-serif';
-      ctx.fillText('Works with GPay • PhonePe • Paytm • BHIM', sheetX + 324, cursorY + 210);
+      ctx.fillText(
+        'Enter your individual share from the summary above',
+        sheetX + 324,
+        cursorY + 210
+      );
 
       cursorY += 268;
     }

@@ -16,7 +16,8 @@ export const exportToPDF = async (
   ledger: any[],
   mode: 'download' | 'share' = 'download',
   upiMap: Record<string, string> = {},
-  qrSvgMap: Record<string, SVGElement | null> = {}
+  qrSvgMap: Record<string, SVGElement | null> = {},
+  transferQrSvgMap: Record<string, SVGElement | null> = {}
 ) => {
   try {
     if (!calculationResult) return showToast('Calculate split first.', 'error');
@@ -299,53 +300,73 @@ export const exportToPDF = async (
 
       startY = (doc as any).lastAutoTable.finalY + 10;
 
-      // Embed Scannable UPI QR Code Cards for Unsettled Creditors (If Available)
-      const uniqueCreditors: { key: string; name: string; upi: string; total: number }[] = [];
-      const seenKeys = new Set<string>();
-      for (const l of ledger) {
-        if (l.settled) continue;
+      // Embed per-debtor pre-filled UPI QR cards (1-4 unsettled transfers) or open-amount creditor QRs (5+)
+      const unsettledWithUpi = ledger.filter((l) => {
+        if (l.settled) return false;
         const cKey = l.creditor_id || `fallback:${l.creditor_name}`;
-        const upi = upiMap[cKey];
-        if (upi && !seenKeys.has(cKey)) {
-          seenKeys.add(cKey);
-          const totalForCreditor = ledger
-            .filter(
-              (row) => !row.settled && (row.creditor_id || `fallback:${row.creditor_name}`) === cKey
-            )
-            .reduce((s, row) => s + Number(row.amount || 0), 0);
-          uniqueCreditors.push({
-            key: cKey,
-            name: l.creditor_name,
-            upi,
-            total: utils.round2(totalForCreditor),
-          });
-        }
-      }
-
-      for (const cred of uniqueCreditors) {
-        const qrDataUrl = await renderSvgElementToPngDataUrl(qrSvgMap[cred.key]);
-        if (qrDataUrl) {
+        return Boolean(upiMap[cKey]);
+      });
+      if (unsettledWithUpi.length > 0 && unsettledWithUpi.length <= 4) {
+        for (const row of unsettledWithUpi) {
+          const cKey = row.creditor_id || `fallback:${row.creditor_name}`;
+          const upi = upiMap[cKey];
+          const qrDataUrl = await renderSvgElementToPngDataUrl(transferQrSvgMap[row.id]);
+          if (!qrDataUrl || !upi) continue;
           startY = ensurePageSpace(38, startY);
           doc.setFillColor(242, 248, 255);
           doc.setDrawColor(...borderColor);
           doc.roundedRect(14, startY, pageWidth - 28, 34, 3, 3, 'FD');
           doc.addImage(qrDataUrl, 'PNG', 18, startY + 3, 28, 28);
-
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9.5);
+          doc.setTextColor(...emeraldText);
+          doc.text(`PRE-FILLED UPI QR: RS. ${Number(row.amount).toFixed(2)}`, 52, startY + 11);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10);
+          doc.setTextColor(...darkText);
+          doc.text(`${row.debtor_name} pays ${row.creditor_name}`, 52, startY + 19);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.5);
+          doc.setTextColor(...mutedText);
+          doc.text(`UPI ID: ${upi}  •  GPay, PhonePe, Paytm & BHIM`, 52, startY + 27);
+          startY += 40;
+        }
+      } else {
+        const uniqueCreditors: { key: string; name: string; upi: string }[] = [];
+        const seenKeys = new Set<string>();
+        for (const l of unsettledWithUpi) {
+          const cKey = l.creditor_id || `fallback:${l.creditor_name}`;
+          const upi = upiMap[cKey];
+          if (upi && !seenKeys.has(cKey)) {
+            seenKeys.add(cKey);
+            uniqueCreditors.push({ key: cKey, name: l.creditor_name, upi });
+          }
+        }
+        for (const cred of uniqueCreditors) {
+          const qrDataUrl = await renderSvgElementToPngDataUrl(qrSvgMap[cred.key]);
+          if (!qrDataUrl) continue;
+          startY = ensurePageSpace(38, startY);
+          doc.setFillColor(242, 248, 255);
+          doc.setDrawColor(...borderColor);
+          doc.roundedRect(14, startY, pageWidth - 28, 34, 3, 3, 'FD');
+          doc.addImage(qrDataUrl, 'PNG', 18, startY + 3, 28, 28);
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(9.5);
           doc.setTextColor(...primaryColor);
-          doc.text(`SCAN TO PAY ${cred.name.toUpperCase()} VIA ANY UPI APP`, 52, startY + 11);
-
+          doc.text(
+            `OPEN-AMOUNT UPI QR — ENTER YOUR SHARE (${cred.name.toUpperCase()})`,
+            52,
+            startY + 11
+          );
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(10);
           doc.setTextColor(...darkText);
           doc.text(`UPI ID: ${cred.upi}`, 52, startY + 19);
-
           doc.setFont('helvetica', 'normal');
           doc.setFontSize(8.5);
           doc.setTextColor(...mutedText);
           doc.text(
-            `Total Receivable: Rs. ${cred.total.toFixed(2)}  •  Works with GPay, PhonePe, Paytm & BHIM`,
+            'Scan and enter your individual share from the settlement table above',
             52,
             startY + 27
           );

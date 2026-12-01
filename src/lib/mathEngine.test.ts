@@ -350,4 +350,46 @@ describe('Universal Tax & Settlement Engine', () => {
       },
     ]);
   });
+  it('honors explicit POS roundOffOverride (e.g. floored -0.98 restaurant total)', () => {
+    const items: BillItem[] = [
+      {
+        id: 'b1',
+        name: 'Fish Finger',
+        qty: 1,
+        unitPrice: 1627,
+        taxRate: 0,
+        taxPresetId: 'gst-5',
+        applySC: true,
+        totalBase: 1627,
+      },
+      {
+        id: 'b2',
+        name: 'House Drinks',
+        qty: 1,
+        unitPrice: 3580,
+        taxRate: 0,
+        taxPresetId: 'exempt',
+        applySC: true,
+        totalBase: 3580,
+      },
+    ];
+    const res = mathEngine.generateSplit({
+      items,
+      members: [members[0], members[1]],
+      formattedClaims: { m1: { b1: '1', b2: '0' }, m2: { b1: '0', b2: '1' } },
+      discountType: 'none',
+      discountMode: 'pre-tax',
+      discountValue: '',
+      taxPresets,
+      scTaxPresetId: 'inherit',
+      isScApplicable: true,
+      serviceChargeRate: 0.075,
+      roundOffOverride: -0.98,
+    });
+    expect(res.globalSummary.roundOff).toBe(-0.98);
+    expect(res.globalSummary.grandTotal).toBe(5684);
+    expect(
+      res.individualBreakdowns['m1'].totalOwed + res.individualBreakdowns['m2'].totalOwed
+    ).toBe(5684);
+  });
 });
