@@ -2,40 +2,53 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../supabase';
 import { processOfflineQueue } from './offlineQueue';
 import { utils } from '../utils';
-import type { BillItem, TaxPreset } from '../types';
+import type { BillItem, SessionLedgerRow, TaxPreset } from '../types';
 import type { DBMember, DBClaim, SessionRules } from '../useSession';
 
-function mapDbItemToBillItem(dbItem: any): BillItem {
+function mapDbItemToBillItem(dbItem: Record<string, unknown>): BillItem {
+  const qty = Number(dbItem.qty);
+  const price = Number(dbItem.price);
+  const rawDiscType = dbItem.discount_type;
   return {
-    id: dbItem.id,
-    name: dbItem.name,
-    qty: Number(dbItem.qty),
-    unitPrice: Number(dbItem.price),
+    id: String(dbItem.id || ''),
+    name: String(dbItem.name || ''),
+    qty,
+    unitPrice: price,
     applySC: dbItem.apply_sc !== false,
     applyDiscount: dbItem.apply_discount !== false,
-    discountType: dbItem.discount_type || 'none',
+    discountType: rawDiscType === 'percentage' || rawDiscType === 'flat' ? rawDiscType : 'none',
     discountValue: Number(dbItem.discount_value || 0),
-    taxPresetId: dbItem.tax_preset_id || '',
+    taxPresetId: typeof dbItem.tax_preset_id === 'string' ? dbItem.tax_preset_id : '',
     taxRate: 0,
-    totalBase: Number(dbItem.qty) * Number(dbItem.price),
+    totalBase: qty * price,
   };
 }
 
-function mapDbSessionRules(sessionRow: any): SessionRules {
-  const rawMode = sessionRow.discount_mode || 'post-tax';
-  const rawType = sessionRow.discount_type || 'none';
+function mapDbSessionRules(sessionRow: Record<string, unknown>): SessionRules {
+  const rawMode = sessionRow.discount_mode === 'pre-tax' ? 'pre-tax' : 'post-tax';
+  const rawType =
+    sessionRow.discount_type === 'percentage' || sessionRow.discount_type === 'flat'
+      ? sessionRow.discount_type
+      : 'none';
   const rawVal = sessionRow.discount_value?.toString() || '';
-  const rawPostType = sessionRow.post_tax_discount_type || 'none';
+  const rawPostType =
+    sessionRow.post_tax_discount_type === 'percentage' ||
+    sessionRow.post_tax_discount_type === 'flat'
+      ? sessionRow.post_tax_discount_type
+      : 'none';
   const rawPostVal =
     sessionRow.post_tax_discount_value && Number(sessionRow.post_tax_discount_value) > 0
       ? sessionRow.post_tax_discount_value.toString()
       : '';
 
   return {
-    venueName: sessionRow.venue_name || '',
+    venueName: typeof sessionRow.venue_name === 'string' ? sessionRow.venue_name : '',
     isScApplicable: Boolean(sessionRow.is_sc_applicable),
-    serviceChargeRate: utils.normalizeScRate(sessionRow.service_charge_rate),
-    scTaxPresetId: sessionRow.sc_tax_preset_id || 'inherit',
+    serviceChargeRate: utils.normalizeScRate(
+      sessionRow.service_charge_rate as number | string | null | undefined
+    ),
+    scTaxPresetId:
+      typeof sessionRow.sc_tax_preset_id === 'string' ? sessionRow.sc_tax_preset_id : 'inherit',
     discountType: rawType,
     discountValue: rawVal,
     discountMode: rawMode,
@@ -45,6 +58,24 @@ function mapDbSessionRules(sessionRow: any): SessionRules {
       sessionRow.round_off_override !== null && sessionRow.round_off_override !== undefined
         ? Number(sessionRow.round_off_override)
         : null,
+  };
+}
+
+function mapDbLedgerRow(row: Record<string, unknown>): SessionLedgerRow {
+  const creditorName = String(row.creditor_fallback_name ?? row.creditor_name ?? 'Host');
+  const debtorName = String(row.debtor_fallback_name ?? row.debtor_name ?? 'Guest');
+  return {
+    id: String(row.id || ''),
+    session_id: typeof row.session_id === 'string' ? row.session_id : undefined,
+    creditor_id: (row.creditor_id as string | null) ?? null,
+    creditor_fallback_name: creditorName,
+    creditor_name: creditorName,
+    debtor_id: (row.debtor_id as string | null) ?? null,
+    debtor_fallback_name: debtorName,
+    debtor_name: debtorName,
+    amount: Number(row.amount || 0),
+    settled: Boolean(row.settled),
+    created_at: typeof row.created_at === 'string' ? row.created_at : undefined,
   };
 }
 
@@ -71,7 +102,7 @@ export function useSessionSync(sessionId: string | null) {
   const [members, setMembers] = useState<DBMember[]>([]);
   const [hostId, setHostId] = useState<string | null>(null);
   const [claims, setClaims] = useState<DBClaim[]>([]);
-  const [ledger, setLedger] = useState<any[]>([]);
+  const [ledger, setLedger] = useState<SessionLedgerRow[]>([]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setCurrentUserId(data.session?.user?.id || null));
@@ -123,11 +154,11 @@ export function useSessionSync(sessionId: string | null) {
       }
       if (taxRes.data) {
         setTaxPresets(
-          taxRes.data.map((t: any) => ({
-            id: t.id,
-            name: t.name,
+          (taxRes.data as Record<string, unknown>[]).map((t) => ({
+            id: String(t.id || ''),
+            name: String(t.name || ''),
             rate: Number(t.rate),
-            split: t.split,
+            split: Boolean(t.split),
           }))
         );
       }
@@ -158,13 +189,7 @@ export function useSessionSync(sessionId: string | null) {
       }
       if (claimsRes.data) setClaims(claimsRes.data);
       if (ledgerRes.data) {
-        setLedger(
-          ledgerRes.data.map((l) => ({
-            ...l,
-            creditor_name: l.creditor_fallback_name,
-            debtor_name: l.debtor_fallback_name,
-          }))
-        );
+        setLedger((ledgerRes.data as Record<string, unknown>[]).map(mapDbLedgerRow));
       }
 
       if (!isBackground) setIsLoading(false);
@@ -254,19 +279,11 @@ export function useSessionSync(sessionId: string | null) {
         { event: '*', schema: 'public', table: 'ledger', filter: `session_id=eq.${sessionId}` },
         (payload) => {
           if (payload.eventType === 'INSERT') {
-            const mapped: any = {
-              ...payload.new,
-              creditor_name: payload.new.creditor_fallback_name,
-              debtor_name: payload.new.debtor_fallback_name,
-            };
+            const mapped = mapDbLedgerRow(payload.new as Record<string, unknown>);
             setLedger((prev) => (prev.some((l) => l.id === mapped.id) ? prev : [...prev, mapped]));
           }
           if (payload.eventType === 'UPDATE') {
-            const mapped: any = {
-              ...payload.new,
-              creditor_name: payload.new.creditor_fallback_name,
-              debtor_name: payload.new.debtor_fallback_name,
-            };
+            const mapped = mapDbLedgerRow(payload.new as Record<string, unknown>);
             setLedger((prev) => prev.map((l) => (l.id === mapped.id ? mapped : l)));
           }
           if (payload.eventType === 'DELETE') {

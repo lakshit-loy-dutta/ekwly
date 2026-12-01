@@ -22,7 +22,7 @@ entrypoint = "./functions/razorpay-webhook/index.ts"
 # static_files = [ "./functions/razorpay-webhook/*.html" ]
 
 [auth]
-additional_redirect_urls = []
+additional_redirect_urls = ["com.ekwly.app://auth-callback"]
 enable_anonymous_sign_ins = true
 site_url = "https://lakshit-loy-dutta.github.io/ekwly/"
 

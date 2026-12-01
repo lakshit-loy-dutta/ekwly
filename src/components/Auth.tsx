@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion, type Variants } from 'framer-motion';
+import { Capacitor } from '@capacitor/core';
 import {
   ArrowRight,
   CheckCircle2,
@@ -14,6 +15,8 @@ import { supabase } from '../lib/supabase';
 import { showToast, utils } from '../lib/utils';
 import { BrandWordmark } from './ui/BrandLoader';
 
+const NATIVE_AUTH_CALLBACK = 'com.ekwly.app://auth-callback';
+
 interface Props {
   onContinueAsGuest: () => void;
 }
@@ -27,16 +30,25 @@ export default function Auth({ onContinueAsGuest }: Props) {
     try {
       utils.haptic('light');
       setIsLoading(provider);
-      const { error } = await supabase.auth.signInWithOAuth({
+      const isNative = Capacitor.isNativePlatform();
+      const redirectTo = isNative
+        ? NATIVE_AUTH_CALLBACK
+        : typeof window !== 'undefined'
+          ? window.location.origin + window.location.pathname
+          : undefined;
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo:
-            typeof window !== 'undefined'
-              ? window.location.origin + window.location.pathname
-              : undefined,
+          redirectTo,
+          skipBrowserRedirect: isNative,
         },
       });
       if (error) throw error;
+      if (isNative && data?.url) {
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url: data.url, presentationStyle: 'popover' });
+        setIsLoading(null);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed.';
       showToast(msg, 'error');
@@ -54,14 +66,15 @@ export default function Auth({ onContinueAsGuest }: Props) {
     try {
       utils.haptic('light');
       setIsLoading('email');
+      const isNative = Capacitor.isNativePlatform();
+      const emailRedirectTo = isNative
+        ? NATIVE_AUTH_CALLBACK
+        : typeof window !== 'undefined'
+          ? window.location.origin + window.location.pathname
+          : undefined;
       const { error } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
-        options: {
-          emailRedirectTo:
-            typeof window !== 'undefined'
-              ? window.location.origin + window.location.pathname
-              : undefined,
-        },
+        options: { emailRedirectTo },
       });
       if (error) throw error;
       setMagicLinkSentTo(cleanEmail);

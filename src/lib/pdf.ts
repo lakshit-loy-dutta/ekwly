@@ -2,8 +2,14 @@ import { showToast } from './utils';
 import { mathEngine } from './mathEngine';
 import { renderBrandWordmarkPngDataUrl, renderSvgElementToPngDataUrl } from './brandCanvas';
 import { exportOrShareBlob } from './fileExport';
-import type { CalculationResult, BillItem, TaxPreset } from './types';
+import type { RowInput } from 'jspdf-autotable';
+import type { CalculationResult, BillItem, TaxPreset, SessionLedgerRow } from './types';
 import type { DBMember } from './useSession';
+
+function getLastAutoTableY(doc: unknown, fallback: number): number {
+  const maybe = doc as { lastAutoTable?: { finalY?: number } };
+  return typeof maybe.lastAutoTable?.finalY === 'number' ? maybe.lastAutoTable.finalY : fallback;
+}
 
 export const exportToPDF = async (
   calculationResult: CalculationResult | null,
@@ -13,7 +19,7 @@ export const exportToPDF = async (
   scTaxPresetId: string,
   serviceChargeRate: number,
   members: DBMember[],
-  ledger: any[],
+  ledger: SessionLedgerRow[],
   mode: 'download' | 'share' = 'download',
   upiMap: Record<string, string> = {},
   qrSvgMap: Record<string, SVGElement | null> = {},
@@ -144,11 +150,11 @@ export const exportToPDF = async (
       margin: { left: 14, right: 14 },
     });
 
-    startY = (doc as any).lastAutoTable.finalY + 8;
+    startY = getLastAutoTableY(doc, startY + 20) + 8;
 
     // --- 2. SUMMARY SUB-TABLE (Right-Aligned Accounting Block) ---
     const computedGrossTotal = gs.grossTotal;
-    const summaryData: any[] = [];
+    const summaryData: string[][] = [];
 
     if (gs.itemDiscountAmount > 0 || gs.preTaxDiscountAmount > 0) {
       summaryData.push(['Raw Subtotal:', `Rs. ${gs.rawSubTotal.toFixed(2)}`]);
@@ -202,8 +208,8 @@ export const exportToPDF = async (
         0: { cellWidth: 62, halign: 'right' },
         1: { cellWidth: 36, halign: 'right', textColor: darkText, fontStyle: 'bold' },
       },
-      didParseCell: (data: any) => {
-        const label = String(data.row.raw[0] || '');
+      didParseCell: (data) => {
+        const label = Array.isArray(data.row.raw) ? String(data.row.raw[0] || '') : '';
         if (label.includes('Discount')) {
           data.cell.styles.textColor = emeraldText;
         }
@@ -218,7 +224,7 @@ export const exportToPDF = async (
       margin: { left: pageWidth - 14 - 98, right: 14 },
     });
 
-    startY = (doc as any).lastAutoTable.finalY + 14;
+    startY = getLastAutoTableY(doc, startY + 20) + 14;
 
     // --- 3. WHO PAID THE RESTAURANT ---
     const payers = members.filter((m) => (m.paid_amount || 0) > 0);
@@ -250,7 +256,7 @@ export const exportToPDF = async (
         },
         margin: { left: 14, right: 14 },
       });
-      startY = (doc as any).lastAutoTable.finalY + 14;
+      startY = getLastAutoTableY(doc, startY + 20) + 14;
     }
 
     // --- 4. SETTLEMENT TRANSACTIONS (WHO OWES WHOM + UPI ID & QR) ---
@@ -298,7 +304,7 @@ export const exportToPDF = async (
         margin: { left: 14, right: 14 },
       });
 
-      startY = (doc as any).lastAutoTable.finalY + 10;
+      startY = getLastAutoTableY(doc, startY + 20) + 10;
 
       // Embed per-debtor pre-filled UPI QR cards (1-4 unsettled transfers) or open-amount creditor QRs (5+)
       const unsettledWithUpi = ledger.filter((l) => {
@@ -407,7 +413,7 @@ export const exportToPDF = async (
       doc.text(b.memberName || person, 14, startY);
       startY += 4;
 
-      const tableData: any[] = b.items.map((i) => [
+      const tableData: RowInput[] = b.items.map((i) => [
         i.name,
         i.qtyString,
         `Rs. ${i.cost.toFixed(2)}`,
@@ -470,11 +476,11 @@ export const exportToPDF = async (
         },
         margin: { left: 14, right: 14 },
       });
-      startY = (doc as any).lastAutoTable.finalY + 12;
+      startY = getLastAutoTableY(doc, startY + 20) + 12;
     });
 
     // --- GLOBAL DECORATIONS (Top Accent Bar & Page Numbers) ---
-    const pageCount = (doc as any).internal.getNumberOfPages();
+    const pageCount = doc.getNumberOfPages();
     for (let i = 1; i <= pageCount; i++) {
       doc.setPage(i);
       doc.setFillColor(...primaryColor);
@@ -507,8 +513,8 @@ export const exportToPDF = async (
       shareToast: 'Receipt PDF shared!',
       downloadToast: 'PDF downloaded to device!',
     });
-  } catch (error: any) {
-    if (error?.name === 'AbortError') return;
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'AbortError') return;
     console.error(error);
     showToast('Error generating PDF.', 'error');
   }

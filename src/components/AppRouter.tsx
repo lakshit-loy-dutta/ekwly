@@ -12,6 +12,7 @@ import { exportTripBentoCard, exportTripToPDF } from '../lib/tripExports';
 import Auth from './Auth';
 import BottomSheet from './ui/BottomSheet';
 import BottomDock, { type DockTab } from './ui/BottomDock';
+import PwaUpdater from './PwaUpdater';
 import BrandLoader, { BrandWordmark } from './ui/BrandLoader';
 import SpotlightTour from './ui/SpotlightTour';
 import ProUpgradeSheet from './ui/ProUpgradeSheet';
@@ -272,6 +273,7 @@ export default function AppRouter() {
 
     let isDisposed = false;
     let backListenerHandle: { remove: () => Promise<void> } | null = null;
+    let urlOpenHandle: { remove: () => Promise<void> } | null = null;
     if (Capacitor.isNativePlatform()) {
       CapApp.addListener('backButton', () => {
         if (modalsRef.current.isProfileOpen) {
@@ -291,6 +293,37 @@ export default function AppRouter() {
         if (isDisposed) handle.remove();
         else backListenerHandle = handle;
       });
+      CapApp.addListener('appUrlOpen', async ({ url }) => {
+        if (!url) return;
+        try {
+          if (url.startsWith('com.ekwly.app://auth-callback')) {
+            const parsed = new URL(url);
+            const code = parsed.searchParams.get('code');
+            if (code) {
+              const { error } = await supabase.auth.exchangeCodeForSession(code);
+              if (error) showToast(error.message || 'Sign-in failed.', 'error');
+            } else if (parsed.hash) {
+              const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+              const accessToken = hashParams.get('access_token');
+              const refreshToken = hashParams.get('refresh_token');
+              if (accessToken && refreshToken) {
+                const { error } = await supabase.auth.setSession({
+                  access_token: accessToken,
+                  refresh_token: refreshToken,
+                });
+                if (error) showToast(error.message || 'Sign-in failed.', 'error');
+              }
+            }
+            const { Browser } = await import('@capacitor/browser');
+            await Browser.close().catch(() => {});
+          }
+        } catch (err) {
+          console.error('Native auth callback error:', err);
+        }
+      }).then((handle) => {
+        if (isDisposed) handle.remove();
+        else urlOpenHandle = handle;
+      });
     }
 
     return () => {
@@ -298,6 +331,7 @@ export default function AppRouter() {
       subscription.unsubscribe();
       window.removeEventListener('popstate', handlePopState);
       if (backListenerHandle) backListenerHandle.remove();
+      if (urlOpenHandle) urlOpenHandle.remove();
     };
   }, []);
 
@@ -515,6 +549,7 @@ export default function AppRouter() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <PwaUpdater />
       <div className="w-full max-w-2xl mx-auto bg-page relative md:shadow-stripe md:border-x md:border-border min-h-screen md:min-h-[calc(100vh-64px)] flex flex-col no-scrollbar">
         <SpotlightTour
           isOpen={showTour}

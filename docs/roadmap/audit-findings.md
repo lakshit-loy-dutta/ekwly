@@ -1,43 +1,43 @@
 # Ekwly — Master Codebase & Security Audit Findings (`AUD-01` – `AUD-33`)
 
-> **Last Verified:** December 1, 2026 (Stages 0–4 Completed & Verified Against Live Production)
+> **Last Verified:** December 1, 2026 (Stages 0–6 Engineering Complete; 23/23 Tests, 0 Type Errors, 0 ESLint Errors/Warnings)
 
 ## P0 — Critical Security, Billing, OCR & App-Breaking Defects
 
-- [x] **AUD-01 (CRITICAL — Billing/Webhook):** Added server-signed `create-razorpay-order` Edge Function, `payment_events` idempotency table, exact `amountPaise` + `INR` + `order_id` verification, constant-time HMAC-SHA256, and profile rollback on failure. _(Stage 1C)_
-- [x] **AUD-02 (CRITICAL — RLS/RBAC):** Implemented `session_participants`, `session_secrets` (PIN isolation), `create_session_room` / `join_session_with_pin`, own-row `profiles` RLS + `search_public_profiles` / `get_related_profiles` RPCs, and immutable-column triggers on `ledger` and `members`; revoked `anon` table grants. _(Stage 2)_
-- [x] **AUD-03 (CRITICAL — Quota Trigger):** Locked `pro_expires_at`, `ai_scans_used`, and `last_scan_reset` exclusively to `service_role` in `protect_profile_billing_columns()`. _(Stage 1A)_
-- [x] **AUD-04 + AUD-23 (CRITICAL — Admin RPC / Client Cron):** Revoked `prune_stale_data()` from `authenticated` (now `service_role` only) and removed client browser cron from `AppRouter.tsx`. _(Stage 1A)_
-- [x] **AUD-05 (CRITICAL — Realtime):** Added `sessions`, `items`, `members`, `claims`, `tax_presets`, and `ledger` (`REPLICA IDENTITY FULL`) to `supabase_realtime`. _(Stage 1A)_
-- [x] **AUD-16 (CRITICAL — OTA CI/CD):** Split `deploy.yml` to build a dedicated `CAPACITOR_BUILD=true` root `/` OTA bundle (asserting zero `/ekwly/_astro/` paths & zero `sw.js`), added `pnpm check` & `pnpm lint` CI gates, and wired `PUBLIC_RAZORPAY_KEY_ID`. _(Stage 1D)_
-- [x] **AUD-24 (CRITICAL — OCR Edge Function):** Upgraded `scan-receipt` with `MEDIA_RESOLUTION_HIGH`, automatic 3-model fallback cascade (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`), `32768` token budget, `AbortController` timeouts, anonymous blocking (`403`), atomic `consume_ai_scan_quota` / `refund_ai_scan_quota` RPCs, venue DB lookup + CGST/SGST reconciliation + Pass 2 math self-correction, and short-edge client compression (`1400×3000`). _(Stage 1B & Stage 4B)_
-- [x] **AUD-17 (HIGH — DB Corruption):** Replaced destructive `replaceTaxPresetsInDB` in `MagicScanner.tsx` with additive `addTaxPresetsBatchToDB` (split-aware matching). _(Stage 1B)_
-- [x] **AUD-26 (HIGH — PWA/Capacitor):** Disabled `AstroPWA` & `sitemap()` on `CAPACITOR_BUILD=true` with virtual module stubs, split `PwaUpdater.tsx` into web vs. native updaters, and removed duplicate `<link rel="manifest">` in `index.astro`. _(Stage 1D)_
-- [ ] **AUD-25 (CRITICAL — Native Auth):** Deep-link intent/URL scheme patched in `configure-native.mjs`; still needs Supabase Auth `additional_redirect_urls` + `@capacitor/browser` PKCE callback handler in `Auth.tsx`/`AppRouter.tsx`. _(Stage 6)_
+- [x] **AUD-01 (CRITICAL — Billing/Webhook):** Server-signed `create-razorpay-order`, `payment_events` idempotency, constant-time HMAC-SHA256, and profile rollback on failure. _(Stage 1C)_
+- [x] **AUD-02 (CRITICAL — RLS/RBAC):** `session_participants`, `session_secrets`, `create_session_room` / `join_session_with_pin`, `trips` / `trip_participants` / `trip_secrets`, own-row `profiles` RLS + safe profile RPCs, immutable-column triggers, and revoked `anon` table grants. _(Stage 2 & Stage 5A)_
+- [x] **AUD-03 (CRITICAL — Quota Trigger):** Billing/quota columns locked to `service_role` in `protect_profile_billing_columns()`; 300/mo Pro fair-use ceiling added in `consume_ai_scan_quota`. _(Stage 1A & Stage 6B)_
+- [x] **AUD-04 + AUD-23 (CRITICAL — Admin RPC / Client Cron):** `prune_stale_data()` locked to `service_role`; browser cron removed. _(Stage 1A)_
+- [x] **AUD-05 (CRITICAL — Realtime):** All 11 live session & trip tables published to `supabase_realtime` (`REPLICA IDENTITY FULL`). _(Stage 1A & Stage 5A)_
+- [x] **AUD-16 (CRITICAL — OTA CI/CD):** Dedicated `CAPACITOR_BUILD=true` root `/` OTA bundle with CI assertions & quality gates. _(Stage 1D)_
+- [x] **AUD-24 (CRITICAL — OCR Edge Function):** `scan-receipt` hardened with 3-model cascade (`gemini-3.5-flash-lite` → `3.1-flash-lite` → `4-hydrogen` → `3.8-flash`), `32768` output budget, `AbortController` timeouts, anonymous blocking (`403`), venue priors, CGST/SGST merge, meet-in-the-middle tax subset solver, POS round-off preservation, and Pass 2 self-correction. _(Stages 1B, 4B, 5A, 6B)_
+- [x] **AUD-17 (HIGH — DB Corruption):** Additive `addTaxPresetsBatchToDB` in `MagicScanner.tsx`. _(Stage 1B)_
+- [x] **AUD-26 (HIGH — PWA/Capacitor):** Workbox SW gated off native Capacitor builds with virtual stubs and split `PwaUpdater`. _(Stage 1D)_
+- [x] **AUD-25 (CRITICAL — Native Auth):** PKCE flow enabled in `supabase.ts`, native Google OAuth routed via `@capacitor/browser` + `com.ekwly.app://auth-callback`, `appUrlOpen` callback handler wired in `AppRouter.tsx`, and `additional_redirect_urls` updated in `supabase/config.toml`. _(Stage 6A — verify URL in Supabase Dashboard before release)_
 
 ## P1 — High-Priority Reliability, Native Compliance & UX Defects
 
-- [x] **AUD-06 (HIGH — Privacy/Cascade):** Changed `sessions.host_id` FK from `ON DELETE CASCADE` to `ON DELETE SET NULL`. _(Stage 2)_
-- [x] **AUD-11 (HIGH — DB Hardening):** Revoked `TRUNCATE`/`TRIGGER`/`REFERENCES`/`MAINTAIN` from `anon`/`authenticated`, dropped redundant `venues_name_key`, and scoped `search_venue_items` to locked sessions for `authenticated`. _(Stage 1A; revoke residual `venues` write grants in Stage 5A)_
-- [x] **AUD-20 (HIGH — Authz UI/Privacy):** Gated host-only member add/remove UI in `ReceiptWorkbench.tsx`, stripped `?p=` from browser URLs after joining, and stripped `upi_id` from global profile search via `search_public_profiles`. _(Stage 2)_
-- [x] **AUD-07 (HIGH — Offline/Mutations):** Hardened `offlineQueue.ts` (ID-keyed tasks, `{ error }` checks, retry cap, concurrent write preservation), added `{ error }` rollbacks across `useSessionMutations.ts`, and deployed atomic `replace_session_ledger`, `unlock_session_room`, and `replace_session_tax_presets` RPCs. _(Stage 3)_
-- [x] **AUD-08 (HIGH — Base-Path Bug):** Fixed `LegalLayout.astro` trailing-slash regex and replaced hardcoded `/ekwly/delete-account` in `privacy.astro`. _(Stage 3)_
-- [ ] **AUD-09 (HIGH — Store Compliance):** Native `mailto:` bypass removed in Stage 1C; integrate Google Play Billing / StoreKit 2 for native Pro purchases. _(Stage 6)_
-- [ ] **AUD-10 (HIGH — Native Security/Insets):** Hardcoded keystore password removed & Android `MainActivity.java` cutout + IME insets fixed in `configure-native.mjs`; add cryptographic OTA bundle verification / physical device testing. _(Stage 6)_
-- [x] **AUD-18 (HIGH — Session Race/UUID):** Moved `create_session_room` ahead of session navigation in `AppRouter.tsx`, removed mount-time duplicate call in `ActiveSession.tsx`, and eliminated `'tx-1'` UUID fallbacks. _(Stage 3)_
-- [x] **AUD-19 (HIGH — Router Freeze/Leak):** Fixed `AppRouter.tsx` stale `user` closure via `userRef`, fixed `?s=` reload flow, and added awaited `CapApp.addListener` disposal guard. _(Stage 3)_
-- [x] **AUD-27 (HIGH — Domain Math):** Enforced `isScApplicable` in `SessionContext` & `mathEngine`, accumulated full precision per member with 100%-claim conservation guard, clamped `parseQty`, guarded `dividers === 0`, centralized `minimizeBalances` & `GlobalSummary.totalTax`/`grossTotal`, and expanded Vitest suite to 19 passing tests. _(Stage 3 & Stage 4A)_
-- [ ] **AUD-28 (HIGH — Native Exports):** Unified `fileExport.ts` adapter ready; wire `@capacitor/filesystem` + `@capacitor/share` native export path and UTF-8-safe PDF handling. _(Stage 6)_
-- [x] **AUD-29 (HIGH — Ledger Loop/Wildcards):** Guarded `Ledger.tsx` auto-settle via `attemptedZeroKeysRef`, escaped `.ilike` wildcards, wrapped `settleBothDirectionsInDB`/`fetchLedger` in `useCallback`, and switched Splitwise import to atomic `import_splitwise_balances` RPC. _(Stage 3)_
-- [x] **AUD-30 (HIGH — Home/Profile UX):** Included joined rooms on `Home.tsx` (host-gated Rename/Delete), added `<ConfirmSheet>` + ID-based netting for Trip Folders, persisted `ekwly_onboarded_<uid>` + UPI validation in `Profile.tsx`, and wiped `ekwly_*` storage on account deletion. _(Stage 3)_
-- [x] **AUD-31 (HIGH — WCAG AA):** Removed `maximum-scale=1, user-scalable=0` in `index.astro`, deleted `.premium-gradient-card::before` shine animation & `.bg-grid-pattern`, and added `role="status"` + `aria-live="polite"` to `showToast`. _(Stage 4A)_
-- [x] **AUD-12 & AUD-21 (MEDIUM — UI/Hook Bugs):** Fixed `Payments` `isFocusedRef` input jitter + batched payment updates, short-circuited closed `WorkbenchRuleDrawers` previews, throttled `useSessionSync` focus refetch (10s), fixed `ActiveSession` title/portal, `QrScannerModal` `callbacksRef`, and `DebtMatrix` ID-based breakdown lookup. _(Stage 3)_
+- [x] **AUD-06 (HIGH — Privacy/Cascade):** `sessions.host_id` & `trips.host_id` set to `ON DELETE SET NULL`. _(Stage 2 & Stage 5A)_
+- [x] **AUD-11 (HIGH — DB Hardening):** Revoked `TRUNCATE`/`TRIGGER`/`REFERENCES`/`MAINTAIN`, revoked `venues` write grants from `anon`/`authenticated`, and scoped `search_venue_items`. _(Stage 1A & Stage 5A)_
+- [x] **AUD-20 (HIGH — Authz UI/Privacy):** Host-gated member controls, `?p=` URL stripping, and `search_public_profiles` PII stripping. _(Stage 2)_
+- [x] **AUD-07 (HIGH — Offline/Mutations):** ID-keyed `offlineQueue.ts` with retry cap & rollbacks, plus atomic Stage 3B & Stage 5A RPCs. _(Stage 3 & Stage 5A)_
+- [x] **AUD-08 (HIGH — Base-Path Bug):** Fixed `LegalLayout.astro` regex and `privacy.astro` base-aware link. _(Stage 3)_
+- [ ] **AUD-09 (HIGH — Store Compliance):** Native `mailto:` bypass removed in Stage 1C and native checkout safely gated; integrate Google Play Billing / StoreKit 2 when merchant accounts are ready. _(Pre-Launch)_
+- [ ] **AUD-10 (HIGH — Native Security/Insets):** Hardcoded keystore password removed & Android cutout + IME insets fixed in `configure-native.mjs`; complete physical Android 14–16 & iOS device verification. _(Pre-Launch)_
+- [x] **AUD-18 (HIGH — Session Race/UUID):** Eliminated mount-time room creation race and `'tx-1'` fallbacks. _(Stage 3)_
+- [x] **AUD-19 (HIGH — Router Freeze/Leak):** Fixed stale `user` closure, `?s=`/`?t=` reload flow, and Capacitor listener disposal guards. _(Stage 3 & Stage 6A)_
+- [x] **AUD-27 (HIGH — Domain Math):** Fixed `isScApplicable`, full-precision accumulation, 100%-claim Paisa Conservation guard, `roundOffOverride`, unified `minimizeBalances`, and `tripMath` (23 passing Vitest tests). _(Stages 3, 4A, 5A, 5B)_
+- [x] **AUD-28 (HIGH — Native Exports):** Added `@capacitor/filesystem` + `@capacitor/share` native export adapter in `src/lib/fileExport.ts` covering PDFs, Bento Cards, and CSVs. _(Stage 6A)_
+- [x] **AUD-29 (HIGH — Ledger Loop/Wildcards):** Guarded `Ledger.tsx` auto-settle, escaped `.ilike`, and deployed atomic `import_splitwise_balances`. _(Stage 3)_
+- [x] **AUD-30 (HIGH — Home/Profile UX):** Joined rooms & cloud Trips on `Home.tsx`, `<ConfirmSheet>`, UPI validation, and `ekwly_*` wipe on account deletion. _(Stage 3 & Stage 5B)_
+- [x] **AUD-31 (HIGH — WCAG AA):** Removed `user-scalable=0`, removed `.premium-gradient-card::before` shine & `.bg-grid-pattern`, and added `aria-live="polite"` to `showToast`. _(Stage 4A)_
+- [x] **AUD-12 & AUD-21 (MEDIUM — UI/Hook Bugs):** Fixed `Payments` focus jitter, rule drawer memoization, 10s wake throttle, `QrScannerModal` refs, and ID-based breakdowns. _(Stage 3)_
 
 ## P2 — Performance, Tooling, Accessibility & Maintainability
 
-- [x] **AUD-32 (MEDIUM — Tooling/Linting):** Migrated to ESLint 10 flat config (`eslint.config.mjs`), `@astrojs/check`, `typescript@^6.0.3`, added `check`/`lint`/`format:check`, cleared all errors & hints. _(Stage 0 & Stage 2)_
-- [x] **AUD-14 (MEDIUM — A11y & Motion):** Added `role="dialog"`, `aria-modal`, `Escape` dismissal, and focus restoration to `BottomSheet`, `SpotlightTour`, and `QrScannerModal`; switched `BrandLogo` to React `useId()`; wrapped app in `<MotionConfig reducedMotion="user">`; replaced clickable nested `<div>` cards in `Home`/`Friends` with semantic buttons; replaced inline `💡` emoji in `SpotlightTour` with Lucide `Lightbulb`. _(Stage 4A–4B)_
-- [ ] **AUD-13 (MEDIUM — SQL Indexes & Analytics):** Add `claims(member_id)` & `LOWER(trim(venue_name))` indexes, drop redundant `idx_sessions_host_id`, add `CHECK` constraints, move `Analytics` category audit into a SQL RPC. _(Stage 6)_
-- [ ] **AUD-15 (MEDIUM — Maintainability):** Revoked blob URLs via `fileExport.ts` and decomposed `ReceiptWorkbench`, `WorkbenchRuleDrawers`, `DebtMatrix`, `Home`, and `Friends` _(Stage 4A–4B)_; remaining: generate `database.types.ts` to eliminate `any` warnings in `pdf.ts`/`bentoReceipt.ts`/`useSessionSync.ts`/`useSessionMutations.ts` and adopt TanStack Query _(Stage 6)_.
-- [ ] **AUD-22 (MEDIUM — Network Efficiency):** `assignSinglePayer` batched _(Stage 3)_ and quota fetches deduplicated via `entitlements.ts` _(Stage 4A)_; remaining: invalidate entitlement cache in `razorpay.ts` _(Pre-Stage 5)_ and move `Friends` dossier into a single SQL RPC _(Stage 6)_.
-- [ ] **AUD-33 (MEDIUM — Typography & Hydration):** Bundled `@fontsource-variable/inter`, unified `ekwly_theme` in `delete-account.astro`, removed dead `.toggle-label` _(Stage 4A)_; remaining: single React root + static boot shell in `index.astro` _(Stage 6)_.
+- [x] **AUD-32 (MEDIUM — Tooling/Linting):** ESLint 10 flat config, `@astrojs/check`, `typescript@^6.0.3`, 0 errors and 0 warnings across the entire codebase. _(Stage 0, 2 & 6A)_
+- [x] **AUD-14 (MEDIUM — A11y & Motion):** Dialog ARIA + `Escape` + focus restoration, `useId()` in `BrandLogo`, `<MotionConfig reducedMotion="user">`, semantic buttons, Lucide icons over emojis. _(Stage 4A–4B)_
+- [x] **AUD-13 (MEDIUM — SQL Indexes & Analytics):** Added `idx_claims_member_id`, `idx_sessions_venue_name_norm`, dropped redundant `idx_sessions_host_id`, added `CHECK` constraints, and moved `Analytics` category audit into `get_personal_category_audit()` SQL RPC. _(Stage 5A & Stage 6B)_
+- [x] **AUD-15 (MEDIUM — Maintainability):** Revoked blob URLs via `fileExport.ts`, decomposed all monolithic components, and eliminated all 24 `no-explicit-any` ESLint warnings. _(Stage 4 & Stage 6A)_
+- [x] **AUD-22 (MEDIUM — Network Efficiency):** Batched `assignSinglePayer`, deduplicated entitlement fetches (`entitlements.ts` + `razorpay.ts` invalidation), and consolidated `Friends` dossier into `get_friend_dossier()` SQL RPC. _(Stages 3, 4A, 5A, 6B)_
+- [x] **AUD-33 (MEDIUM — Typography & Hydration):** Bundled `@fontsource-variable/inter`, unified `ekwly_theme` across all `.astro` pages, removed dead `.toggle-label`, and unified `PwaUpdater` into a single React root inside `AppRouter.tsx`. _(Stage 4A & Stage 6B)_

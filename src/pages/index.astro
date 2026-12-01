@@ -1,7 +1,6 @@
 ---
 import '../styles/global.css';
 import AppRouter from '../components/AppRouter';
-import PwaUpdater from '../components/PwaUpdater';
 import { pwaInfo } from 'virtual:pwa-info';
 
 const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -71,6 +70,5 @@ const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
   </head>
   <body class="bg-page text-main min-h-dvh flex flex-col selection:bg-primary selection:text-white antialiased">
     <AppRouter client:only="react" />
-    <PwaUpdater client:only="react" />
   </body>
 </html>

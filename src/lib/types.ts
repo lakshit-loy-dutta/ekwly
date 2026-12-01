@@ -75,6 +75,20 @@ export interface Transaction {
   amount: number;
 }
 
+export interface SessionLedgerRow {
+  id: string;
+  session_id?: string;
+  creditor_id?: string | null;
+  creditor_name: string;
+  creditor_fallback_name?: string | null;
+  debtor_id?: string | null;
+  debtor_name: string;
+  debtor_fallback_name?: string | null;
+  amount: number | string;
+  settled: boolean;
+  created_at?: string;
+}
+
 export interface GlobalLedgerRow {
   debtor_id: string | null;
   debtor_name: string;

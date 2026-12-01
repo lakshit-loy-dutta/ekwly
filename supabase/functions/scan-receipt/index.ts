@@ -937,9 +937,7 @@ Deno.serve(async (req) => {
     if (!quota?.allowed) {
       return jsonResponse({ error: 'RATE_LIMIT_REACHED' }, 402);
     }
-    if (!quota.is_pro) {
-      quotaConsumedForUserId = user.id;
-    }
+    quotaConsumedForUserId = user.id;
 
     const baseSystemPrompt = `You are a forensic Indian restaurant, pub, and retail receipt OCR & POS tax accountant. Extract every line item, tax bracket, service charge rule, discount, venue name, and bottom-of-bill printed summary into the JSON schema.
 EXISTING SESSION TAX PRESETS:

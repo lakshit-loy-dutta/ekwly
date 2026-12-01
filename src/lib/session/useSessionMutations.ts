@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { supabase } from '../supabase';
 import { showToast, utils } from '../utils';
 import { enqueueMutation } from './offlineQueue';
-import type { BillItem, TaxPreset, Transaction } from '../types';
+import type { BillItem, SessionLedgerRow, TaxPreset, Transaction } from '../types';
 import type { DBMember, DBClaim, SessionRules } from '../useSession';
 
 interface MutationDeps {
@@ -13,14 +13,14 @@ interface MutationDeps {
   sessionRules: SessionRules;
   taxPresets: TaxPreset[];
   claims: DBClaim[];
-  ledger: any[];
+  ledger: SessionLedgerRow[];
   setSessionStatus: Dispatch<SetStateAction<'draft' | 'locked' | 'archived'>>;
   setSessionRules: Dispatch<SetStateAction<SessionRules>>;
   setTaxPresets: Dispatch<SetStateAction<TaxPreset[]>>;
   setItems: Dispatch<SetStateAction<BillItem[]>>;
   setMembers: Dispatch<SetStateAction<DBMember[]>>;
   setClaims: Dispatch<SetStateAction<DBClaim[]>>;
-  setLedger: Dispatch<SetStateAction<any[]>>;
+  setLedger: Dispatch<SetStateAction<SessionLedgerRow[]>>;
 }
 
 export function useSessionMutations(deps: MutationDeps) {
@@ -57,7 +57,7 @@ export function useSessionMutations(deps: MutationDeps) {
       if (!sessionId) return;
       const prevRules = latestRef.current.sessionRules;
       setSessionRules((prev) => ({ ...prev, ...updates }));
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         venue_name: updates.venueName,
         is_sc_applicable: updates.isScApplicable,
         service_charge_rate: updates.serviceChargeRate,
@@ -449,7 +449,7 @@ export function useSessionMutations(deps: MutationDeps) {
         return;
       }
 
-      const dbTasks: PromiseLike<any>[] = [];
+      const dbTasks: PromiseLike<{ error: { message?: string } | null }>[] = [];
 
       if (newClaims.length > 0) {
         dbTasks.push(
@@ -673,11 +673,22 @@ export function useSessionMutations(deps: MutationDeps) {
       }
       const rows = Array.isArray(data) ? data : [];
       setLedger(
-        rows.map((l: Record<string, unknown>) => ({
-          ...l,
-          creditor_name: l.creditor_fallback_name,
-          debtor_name: l.debtor_fallback_name,
-        }))
+        rows.map((l: Record<string, unknown>) => {
+          const creditorName = String(l.creditor_fallback_name || 'Host');
+          const debtorName = String(l.debtor_fallback_name || 'Guest');
+          return {
+            id: String(l.id || ''),
+            session_id: typeof l.session_id === 'string' ? l.session_id : sessionId,
+            creditor_id: (l.creditor_id as string | null) ?? null,
+            creditor_fallback_name: creditorName,
+            creditor_name: creditorName,
+            debtor_id: (l.debtor_id as string | null) ?? null,
+            debtor_fallback_name: debtorName,
+            debtor_name: debtorName,
+            amount: Number(l.amount || 0),
+            settled: Boolean(l.settled),
+          };
+        })
       );
     };
 

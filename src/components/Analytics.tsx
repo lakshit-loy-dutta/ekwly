@@ -44,24 +44,11 @@ interface CachedAnalyticsData {
   categoryAudit: CategoryAuditStat;
 }
 
-interface HostedSessionRow {
-  id: string;
-  service_charge_rate: number | string | null;
-  is_sc_applicable: boolean | null;
-}
-
-interface AnalyticsItemRow {
-  session_id: string;
-  qty: number | string | null;
-  price: number | string | null;
-  tax_preset_id: string | null;
-  apply_sc: boolean | null;
-}
-
-interface AnalyticsTaxRow {
-  id: string;
-  name: string | null;
-  rate: number | string | null;
+interface CategoryAuditRpcRow {
+  total_sessions_hosted: number | null;
+  food_base: number | string | null;
+  liquor_high_tax_base: number | string | null;
+  taxes_and_sc: number | string | null;
 }
 
 interface Props {
@@ -90,7 +77,7 @@ export default function Analytics({ user }: Props) {
       return;
     }
 
-    const [venueRes, creditorRes, sessionsRes] = await Promise.all([
+    const [venueRes, creditorRes, auditRes] = await Promise.all([
       supabase
         .from('personal_analytics')
         .select('venue_name, visits, total_spent')
@@ -103,11 +90,7 @@ export default function Analytics({ user }: Props) {
         .eq('creditor_id', user.id)
         .order('total_owed', { ascending: false })
         .limit(5),
-      supabase
-        .from('sessions')
-        .select('id, service_charge_rate, is_sc_applicable')
-        .eq('host_id', user.id)
-        .limit(40),
+      supabase.rpc('get_personal_category_audit'),
     ]);
 
     const mappedVenues: VenueStat[] = (
@@ -134,60 +117,15 @@ export default function Analytics({ user }: Props) {
       total_owed: Number(d.total_owed || 0),
     }));
 
-    const hostedRows = (sessionsRes.data || []) as HostedSessionRow[];
-    const nextHosted = hostedRows.length;
-
-    let foodBase = 0;
-    let liquorAndHighTaxBase = 0;
-    let taxesAndSc = 0;
-
-    if (hostedRows.length > 0) {
-      const sessionIds = hostedRows.map((s) => s.id);
-      const scRateBySession = new Map<string, number>();
-      hostedRows.forEach((s) => {
-        scRateBySession.set(
-          s.id,
-          s.is_sc_applicable ? utils.normalizeScRate(s.service_charge_rate) : 0
-        );
-      });
-
-      const [itemsRes, taxesRes] = await Promise.all([
-        supabase
-          .from('items')
-          .select('session_id, qty, price, tax_preset_id, apply_sc')
-          .in('session_id', sessionIds),
-        supabase.from('tax_presets').select('id, name, rate').in('session_id', sessionIds),
-      ]);
-
-      const taxMap = new Map<string, { name: string; rate: number }>();
-      ((taxesRes.data || []) as AnalyticsTaxRow[]).forEach((t) => {
-        taxMap.set(t.id, { name: t.name || '', rate: Number(t.rate || 0) });
-      });
-
-      ((itemsRes.data || []) as AnalyticsItemRow[]).forEach((item) => {
-        const base = Number(item.qty || 1) * Number(item.price || 0);
-        const preset = item.tax_preset_id ? taxMap.get(item.tax_preset_id) : undefined;
-        const rate = preset ? preset.rate : 5;
-        const name = preset ? preset.name.toLowerCase() : '';
-        const scRate = item.apply_sc !== false ? scRateBySession.get(item.session_id) || 0 : 0;
-        const isLiquorOrSin =
-          rate > 5 || /alcohol|liquor|vat|beer|wine|tobacco|sin|aerated/i.test(name);
-
-        if (isLiquorOrSin) {
-          liquorAndHighTaxBase += base;
-        } else {
-          foodBase += base;
-        }
-        const itemSc = base * scRate;
-        const itemTax = (base + itemSc) * (rate / 100);
-        taxesAndSc += itemSc + itemTax;
-      });
-    }
+    const auditRow = (
+      Array.isArray(auditRes.data) ? auditRes.data[0] : auditRes.data
+    ) as CategoryAuditRpcRow | null;
+    const nextHosted = Number(auditRow?.total_sessions_hosted || 0);
 
     const nextCategoryAudit: CategoryAuditStat = {
-      foodBase: utils.round2(foodBase),
-      liquorAndHighTaxBase: utils.round2(liquorAndHighTaxBase),
-      taxesAndSc: utils.round2(taxesAndSc),
+      foodBase: utils.round2(Number(auditRow?.food_base || 0)),
+      liquorAndHighTaxBase: utils.round2(Number(auditRow?.liquor_high_tax_base || 0)),
+      taxesAndSc: utils.round2(Number(auditRow?.taxes_and_sc || 0)),
     };
 
     setVenueStats(mappedVenues);

@@ -19,6 +19,14 @@ import ConfirmSheet from '../ui/ConfirmSheet';
 import BrandLoader from '../ui/BrandLoader';
 import type { FriendProfileItem } from './CreateSquadSheet';
 
+interface FriendDossierRpcPayload {
+  shared_session_count?: number;
+  favorite_venue?: string | null;
+  recent_sessions?: { id: string; title: string; created_at: string }[];
+  gross_owed_to_me?: number | string;
+  gross_i_owe?: number | string;
+}
+
 interface Props {
   friend: FriendProfileItem | null;
   onClose: () => void;
@@ -41,59 +49,48 @@ export default function FriendDossierSheet({ friend, onClose, user, myUpiId }: P
 
     const loadDossier = async () => {
       try {
-        const [
-          myMembershipsRes,
-          friendMembershipsRes,
-          myHostedRes,
-          friendHostedRes,
-          credRes,
-          debtRes,
-        ] = await Promise.all([
-          supabase.from('members').select('session_id').eq('user_id', user.id),
-          supabase.from('members').select('session_id').eq('user_id', friend.id),
-          supabase.from('sessions').select('id').eq('host_id', user.id),
-          supabase.from('sessions').select('id').eq('host_id', friend.id),
-          supabase
-            .from('global_ledger')
-            .select('*')
-            .eq('creditor_id', user.id)
-            .eq('debtor_id', friend.id),
-          supabase
-            .from('global_ledger')
-            .select('*')
-            .eq('debtor_id', user.id)
-            .eq('creditor_id', friend.id),
-        ]);
+        const { data } = await supabase.rpc('get_friend_dossier', {
+          p_friend_id: friend.id,
+        });
 
         if (!active) return;
 
-        const mySessionSet = new Set([
-          ...(myMembershipsRes.data || []).map((m) => m.session_id),
-          ...(myHostedRes.data || []).map((s) => s.id),
-        ]);
-        const friendSessionSet = new Set([
-          ...(friendMembershipsRes.data || []).map((m) => m.session_id),
-          ...(friendHostedRes.data || []).map((s) => s.id),
-        ]);
-        const sharedIds = Array.from(mySessionSet).filter((id) => friendSessionSet.has(id));
+        const payload = (data || {}) as FriendDossierRpcPayload;
+        setDossierStats({
+          sharedSessionCount: Number(payload.shared_session_count || 0),
+          favoriteVenue: payload.favorite_venue || null,
+          recentSessions: Array.isArray(payload.recent_sessions) ? payload.recent_sessions : [],
+        });
+        const owedToMeAmt = Number(payload.gross_owed_to_me || 0);
+        const iOweAmt = Number(payload.gross_i_owe || 0);
+        const selfName = user.user_metadata?.full_name || 'Me';
+        const owedRows: GlobalLedgerRow[] =
+          owedToMeAmt > 0
+            ? [
+                {
+                  creditor_id: user.id,
+                  creditor_name: selfName,
+                  debtor_id: friend.id,
+                  debtor_name: friend.name,
+                  total_owed: owedToMeAmt,
+                },
+              ]
+            : [];
+        const oweRows: GlobalLedgerRow[] =
+          iOweAmt > 0
+            ? [
+                {
+                  creditor_id: friend.id,
+                  creditor_name: friend.name,
+                  debtor_id: user.id,
+                  debtor_name: selfName,
+                  total_owed: iOweAmt,
+                },
+              ]
+            : [];
 
-        if (sharedIds.length > 0) {
-          const { data: sharedSessions } = await supabase
-            .from('sessions')
-            .select('id, name, venue_name, created_at')
-            .in('id', sharedIds);
-          if (active) setDossierStats(utils.computeFriendDossierStats(sharedSessions || []));
-        } else if (active) {
-          setDossierStats({ sharedSessionCount: 0, favoriteVenue: null, recentSessions: [] });
-        }
-
-        const netted = utils.netBilateralBalances(
-          (credRes.data || []) as GlobalLedgerRow[],
-          (debtRes.data || []) as GlobalLedgerRow[]
-        );
-        if (active) {
-          setDossierBalance(netted.netOwedToMe[0] || netted.netIOwe[0] || null);
-        }
+        const netted = utils.netBilateralBalances(owedRows, oweRows);
+        setDossierBalance(netted.netOwedToMe[0] || netted.netIOwe[0] || null);
       } finally {
         if (active) setIsLoading(false);
       }

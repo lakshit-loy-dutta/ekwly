@@ -1,4 +1,4 @@
-import type { CalculationResult, IndividualBreakdown } from './types';
+import type { CalculationResult, IndividualBreakdown, SessionLedgerRow } from './types';
 import { utils, showToast } from './utils';
 import { drawBrandWordmarkOnCanvas, loadSvgElementAsImage } from './brandCanvas';
 import { exportOrShareBlob } from './fileExport';
@@ -97,7 +97,7 @@ export async function exportBentoReceiptImage(params: {
   calculationResult: CalculationResult;
   venueName: string;
   receiptTitle: string;
-  ledger: any[];
+  ledger: SessionLedgerRow[];
   creditorQrList?: CreditorQrEntry[];
   transferQrList?: TransferQrEntry[];
   creditorUpi?: string | null;
@@ -473,8 +473,8 @@ export async function exportBentoReceiptImage(params: {
       shareToast: 'Receipt image shared!',
       downloadToast: 'Receipt image saved to device!',
     });
-  } catch (err: any) {
-    if (err?.name === 'AbortError') return;
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') return;
     console.error(err);
     showToast('Could not generate Receipt Image.', 'error');
   }
@@ -707,8 +707,8 @@ export async function exportPersonalNudgeImage(params: {
     if (outcome === 'downloaded') {
       window.open(fallbackWhatsappUrl, '_blank', 'noopener,noreferrer');
     }
-  } catch (err: any) {
-    if (err?.name === 'AbortError') return;
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') return;
     window.open(fallbackWhatsappUrl, '_blank', 'noopener,noreferrer');
   }
 }

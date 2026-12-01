@@ -147,7 +147,10 @@ async function runDoctor() {
     '@capacitor/android',
     '@capacitor/ios',
     '@capacitor/app',
+    '@capacitor/browser',
     '@capacitor/camera',
+    '@capacitor/filesystem',
+    '@capacitor/share',
     '@capacitor-mlkit/barcode-scanning',
     '@capgo/capacitor-updater',
   ];
