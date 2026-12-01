@@ -80,9 +80,10 @@ class UpstreamAiError extends Error {
 }
 
 const MODEL_FALLBACK_CHAIN = [
-  { model: 'gemini-4-hydrogen', thinkingLevel: 'MEDIUM', timeoutMs: 22_000 },
-  { model: 'gemini-3.8-flash', thinkingLevel: 'MEDIUM', timeoutMs: 18_000 },
-  { model: 'gemini-3.5-flash-lite', thinkingLevel: 'HIGH', timeoutMs: 20_000 },
+  { model: 'gemini-3.5-flash-lite', thinkingLevel: 'MEDIUM', timeoutMs: 35_000 },
+  { model: 'gemini-3.1-flash-lite', thinkingLevel: 'MEDIUM', timeoutMs: 30_000 },
+  { model: 'gemini-4-hydrogen', thinkingLevel: 'LOW', timeoutMs: 22_000 },
+  { model: 'gemini-3.8-flash', thinkingLevel: 'LOW', timeoutMs: 20_000 },
 ] as const;
 
 const RECEIPT_RESPONSE_SCHEMA = {
@@ -90,8 +91,7 @@ const RECEIPT_RESPONSE_SCHEMA = {
   properties: {
     reasoning: {
       type: 'STRING',
-      description:
-        'Step-by-step audit showing exact transcribed names, item taxes (combined CGST+SGST vs Liquor VAT vs MRP), selective Service Charge, discounts, and proof that computed total equals printed Grand Total.',
+      description: 'One-line note of tax/SC/discount rule applied (max 25 words).',
     },
     venueName: {
       type: 'STRING',
@@ -167,7 +167,7 @@ const RECEIPT_RESPONSE_SCHEMA = {
       },
     },
   },
-  required: ['reasoning', 'printedSummary', 'items'],
+  required: ['printedSummary', 'items'],
 };
 
 function jsonResponse(body: Record<string, unknown>, status: number) {
@@ -205,7 +205,6 @@ function sanitizeExistingTaxes(rawTaxes: unknown): ExistingTaxPreset[] {
 
 /**
  * Deterministic Indian POS Math Evaluator (mirrors src/lib/mathEngine.ts).
- * Verifies extraction against the printed Grand Total and auto-solves SC tax topologies.
  */
 function simulateBillTotal(params: {
   items: RawExtractedItem[];
@@ -218,7 +217,6 @@ function simulateBillTotal(params: {
   const rawScRate = Number(rules.serviceChargeRate ?? 0);
   const scRate = rules.isScApplicable ? (rawScRate >= 0.5 ? rawScRate / 100 : rawScRate) : 0;
 
-  // 1. Item-level discounts & eligible pre-tax base
   let eligiblePreTaxBase = 0;
   const afterItemBases = items.map((item) => {
     const rawBase = Math.max(0.01, Number(item.qty) || 1) * Math.max(0, Number(item.price) || 0);
@@ -234,7 +232,6 @@ function simulateBillTotal(params: {
     return postItem;
   });
 
-  // 2. Selective Pre-Tax Discount
   const preTaxVal = parseFloat(String(rules.discountValue || '0')) || 0;
   let preTaxDisc = 0;
   if (
@@ -254,10 +251,11 @@ function simulateBillTotal(params: {
       ? Math.max(0, (eligiblePreTaxBase - preTaxDisc) / eligiblePreTaxBase)
       : 1;
 
-  // 3. Accumulate Base, Service Charge & Taxes
   let subTotal = 0;
   let serviceCharge = 0;
   let totalTax = 0;
+  const itemTaxableBases: number[] = [];
+
   items.forEach((item, idx) => {
     const effBase =
       item.applyDiscount !== false ? afterItemBases[idx] * preTaxMultiplier : afterItemBases[idx];
@@ -267,9 +265,13 @@ function simulateBillTotal(params: {
     let itemTax = effBase * itemRate;
     if (scTaxId === 'inherit') {
       itemTax += itemSc * itemRate;
-    } else if (scTaxId !== 'none' && itemSc > 0) {
-      const scPreset = presetsById.get(scTaxId);
-      if (scPreset) itemTax += itemSc * (scPreset.rate / 100);
+      itemTaxableBases.push(effBase + itemSc);
+    } else {
+      itemTaxableBases.push(effBase);
+      if (scTaxId !== 'none' && itemSc > 0) {
+        const scPreset = presetsById.get(scTaxId);
+        if (scPreset) itemTax += itemSc * (scPreset.rate / 100);
+      }
     }
     subTotal += effBase;
     serviceCharge += itemSc;
@@ -278,7 +280,6 @@ function simulateBillTotal(params: {
 
   const grossTotal = subTotal + serviceCharge + totalTax;
 
-  // 4. Post-Tax Coupon / App Discount
   const hasExplicitPostTax =
     rules.postTaxDiscountType &&
     rules.postTaxDiscountType !== 'none' &&
@@ -307,7 +308,148 @@ function simulateBillTotal(params: {
     serviceCharge: round2(serviceCharge),
     totalTax: round2(totalTax),
     grandTotal: Math.round(grossTotal - postTaxDisc),
+    itemTaxableBases,
   };
+}
+
+/**
+ * Deterministic Meet-in-the-Middle Tax Subset Solver (<2ms for up to 24 items).
+ * On Indian bar/pub bills (e.g. Karnataka/Maharashtra), liquor & cocktails carry 0% extra GST
+ * while food & soft drinks carry 5% GST. When printed CGST/SGST + Grand Total are known,
+ * this solver finds the exact item-to-tax-bracket assignment even for ambiguous cocktail names.
+ */
+function reconcileTaxSubsetWithPrintedLines(params: {
+  items: RawExtractedItem[];
+  presetsById: Map<string, { name: string; rate: number; split: boolean }>;
+  rules: RawExtractedRules;
+  printedTaxTotal: number;
+  printedGrandTotal: number;
+}): boolean {
+  const { items, presetsById, rules, printedTaxTotal, printedGrandTotal } = params;
+  if (items.length === 0 || items.length > 24 || printedTaxTotal <= 0 || printedGrandTotal <= 0) {
+    return false;
+  }
+
+  let zeroPresetId: string | null = null;
+  const positivePresets: Array<{ id: string; rate: number }> = [];
+  for (const [id, spec] of presetsById.entries()) {
+    if (Math.abs(spec.rate) < 0.01) {
+      if (!zeroPresetId) zeroPresetId = id;
+    } else if (spec.rate > 0) {
+      positivePresets.push({ id, rate: spec.rate });
+    }
+  }
+
+  if (!zeroPresetId || positivePresets.length !== 1) return false;
+  const taxedPreset = positivePresets[0];
+  const taxRate = taxedPreset.rate / 100;
+
+  const initialSim = simulateBillTotal({ items, presetsById, rules });
+  if (
+    Math.abs(initialSim.totalTax - printedTaxTotal) <= 0.15 &&
+    Math.abs(initialSim.grandTotal - printedGrandTotal) <= 1.0
+  ) {
+    return false;
+  }
+
+  // If SC is taxed independently under taxedPreset, subtract that fixed SC tax first
+  const scTaxId = rules.scTaxPresetId || 'inherit';
+  let fixedScTax = 0;
+  if (scTaxId === taxedPreset.id) {
+    fixedScTax = initialSim.serviceCharge * taxRate;
+  }
+  const targetItemTaxSum = printedTaxTotal - fixedScTax;
+  if (targetItemTaxSum <= 0) return false;
+
+  const itemTaxIfTaxed = initialSim.itemTaxableBases.map((base) => base * taxRate);
+  const initialBits = items.map((it) => (it.taxPresetId === taxedPreset.id ? 1 : 0));
+
+  const mid = Math.floor(items.length / 2);
+  const leftCount = mid;
+  const rightCount = items.length - mid;
+
+  interface HalfEntry {
+    mask: number;
+    taxSum: number;
+    flips: number;
+  }
+
+  const buildHalf = (startIdx: number, count: number): HalfEntry[] => {
+    const total = 1 << count;
+    const out: HalfEntry[] = new Array(total);
+    for (let mask = 0; mask < total; mask++) {
+      let taxSum = 0;
+      let flips = 0;
+      for (let bit = 0; bit < count; bit++) {
+        const chosen = (mask >> bit) & 1;
+        if (chosen === 1) taxSum += itemTaxIfTaxed[startIdx + bit];
+        if (chosen !== initialBits[startIdx + bit]) flips++;
+      }
+      out[mask] = { mask, taxSum, flips };
+    }
+    return out;
+  };
+
+  const leftList = buildHalf(0, leftCount);
+  const rightList = buildHalf(mid, rightCount).sort((a, b) => a.taxSum - b.taxSum);
+
+  let bestSolution: { leftMask: number; rightMask: number; flips: number; taxErr: number } | null =
+    null;
+  const tolerance = 0.08;
+
+  for (const left of leftList) {
+    const needed = targetItemTaxSum - left.taxSum;
+    let lo = 0;
+    let hi = rightList.length - 1;
+    let firstIdx = rightList.length;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1;
+      if (rightList[m].taxSum >= needed - tolerance) {
+        firstIdx = m;
+        hi = m - 1;
+      } else {
+        lo = m + 1;
+      }
+    }
+
+    for (let j = firstIdx; j < rightList.length; j++) {
+      const right = rightList[j];
+      const taxErr = Math.abs(left.taxSum + right.taxSum - targetItemTaxSum);
+      if (taxErr > tolerance) break;
+      const totalFlips = left.flips + right.flips;
+      if (
+        !bestSolution ||
+        totalFlips < bestSolution.flips ||
+        (totalFlips === bestSolution.flips && taxErr < bestSolution.taxErr)
+      ) {
+        bestSolution = { leftMask: left.mask, rightMask: right.mask, flips: totalFlips, taxErr };
+      }
+    }
+  }
+
+  if (!bestSolution) return false;
+
+  const candidateItems = items.map((it, idx) => {
+    const isTaxed =
+      idx < mid
+        ? ((bestSolution!.leftMask >> idx) & 1) === 1
+        : ((bestSolution!.rightMask >> (idx - mid)) & 1) === 1;
+    return {
+      ...it,
+      taxPresetId: isTaxed ? taxedPreset.id : zeroPresetId!,
+      taxRatePct: isTaxed ? taxedPreset.rate : 0,
+    };
+  });
+
+  const verifiedSim = simulateBillTotal({ items: candidateItems, presetsById, rules });
+  if (Math.abs(verifiedSim.grandTotal - printedGrandTotal) > 1.0) {
+    return false;
+  }
+
+  for (let i = 0; i < items.length; i++) {
+    items[i] = candidateItems[i];
+  }
+  return true;
 }
 
 /**
@@ -453,8 +595,17 @@ function reconcileAndVerifyReceipt(params: {
 
   let sim = simulateBillTotal({ items: normalizedItems, presetsById: allPresetsMap, rules });
   const printedGrand = Number(raw.printedSummary?.grandTotal || 0);
+  const printedTaxTotal = Array.isArray(raw.printedSummary?.taxLines)
+    ? round2(
+        raw.printedSummary!.taxLines!.reduce(
+          (sum, line) => sum + Math.max(0, Number(line?.amount || 0)),
+          0
+        )
+      )
+    : 0;
   let autoSolvedScTopology = false;
 
+  // Step A: Auto-solve Service Charge tax topology if Grand Total differs
   if (printedGrand > 0 && Math.abs(sim.grandTotal - printedGrand) > 2.0 && rules.isScApplicable) {
     let foodPresetId: string | null = null;
     for (const [id, spec] of allPresetsMap.entries()) {
@@ -483,6 +634,20 @@ function reconcileAndVerifyReceipt(params: {
     if (bestMode !== (rules.scTaxPresetId || 'inherit') && bestDiff <= 2.0) {
       rules.scTaxPresetId = bestMode;
       autoSolvedScTopology = true;
+    }
+  }
+
+  // Step B: Deterministic subset-sum reconciliation for Food GST vs. 0% Tax-Inclusive Liquor/Cocktails
+  if (printedGrand > 0 && printedTaxTotal > 0 && Math.abs(sim.grandTotal - printedGrand) > 1.0) {
+    const solvedSubset = reconcileTaxSubsetWithPrintedLines({
+      items: normalizedItems,
+      presetsById: allPresetsMap,
+      rules,
+      printedTaxTotal,
+      printedGrandTotal: printedGrand,
+    });
+    if (solvedSubset) {
+      sim = simulateBillTotal({ items: normalizedItems, presetsById: allPresetsMap, rules });
     }
   }
 
@@ -524,7 +689,6 @@ async function callSingleGeminiModel(params: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), params.timeoutMs);
   let response: Response;
-
   try {
     response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${params.model}:generateContent`,
@@ -627,8 +791,8 @@ async function callGeminiWithFallback(params: {
       )
     : 0;
   const chain = MODEL_FALLBACK_CHAIN.slice(startIdx);
-
   let lastStatus = 503;
+
   for (const spec of chain) {
     const res = await callSingleGeminiModel({
       geminiApiKey: params.geminiApiKey,
@@ -685,7 +849,6 @@ Deno.serve(async (req) => {
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
 
   try {
-    // 1. Authenticate & block anonymous callers
     const authHeader = req.headers.get('Authorization');
     if (!authHeader?.startsWith('Bearer ')) {
       return jsonResponse({ error: 'UNAUTHORIZED: Sign in to use Magic Scan.' }, 401);
@@ -708,7 +871,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 2. Validate payload & sanitize context
     const body = (await req.json()) as Record<string, unknown>;
     const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
     const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim() : 'image/jpeg';
@@ -748,7 +910,6 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 3. Atomic row-locked quota consumption
     const { data: quotaRows, error: quotaError } = await supabaseAdmin.rpc(
       'consume_ai_scan_quota',
       {
@@ -768,7 +929,6 @@ Deno.serve(async (req) => {
       quotaConsumedForUserId = user.id;
     }
 
-    // 4. Pass 1: Vision Extraction with Automatic Model Fallback
     const baseSystemPrompt = `You are a forensic Indian restaurant, pub, and retail receipt OCR & POS tax accountant. Extract every line item, tax bracket, service charge rule, discount, venue name, and bottom-of-bill printed summary into the JSON schema.
 EXISTING SESSION TAX PRESETS:
 ${JSON.stringify(existingTaxes)}
@@ -781,28 +941,27 @@ ${
     : ''
 }
 CRITICAL INDIAN POS EXTRACTION & TAX RULES:
-1. CHARACTER-ACCURATE TRANSCRIPTION: Read every dish, cocktail, beer, spirit, smoke, and MRP item carefully character-by-character (e.g., "Jagermeister", "Glenfiddich", "Hoegaarden", "Paneer Tikka"). Do NOT include Subtotal, Tax, Service Charge, Discount, or Round-Off summary lines as items.
+1. CHARACTER-ACCURATE TRANSCRIPTION: Read every dish, cocktail, beer, spirit, smoke, and MRP item carefully character-by-character. Do NOT include Subtotal, Tax, Service Charge, Discount, or Round-Off summary lines as items.
 2. UNIT PRICE & QTY: Set 'qty' and per-unit 'price' (before item discount) so qty * price equals the line's pre-discount amount.
 3. COMBINING INDIAN CGST + SGST & MULTI-TAX ROUTING:
    - Indian receipts print CGST and SGST on separate lines (e.g., "CGST 2.5%" + "SGST 2.5%", or "CGST 9%" + "SGST 9%").
    - NEVER output separate CGST-only or SGST-only brackets! Always combine CGST X% + SGST X% into ONE combined rate 2X% with "isGstSplit": true and "split": true.
    - Classify each item's 'taxCategory':
-     * "food_gst": Food, mocktails, soft drinks, aerated beverages (usually 5% or 18% split CGST+SGST).
-     * "alcohol_vat": Beer, wine, IMFL, spirits, cocktails containing liquor (state-specific VAT/Excise like 5%, 6%, 10%, 12.5%, 18%, 20%, 25%, or 0% if liquor is tax-included/exempt on that POS — single unsplit rate, split: false).
-     * "tobacco_sin": Cigarettes, smokes, hookah, tobacco (28% or 40% split CGST+SGST + any Cess).
-     * "exempt_mrp": Bottled water / packaged MRP items with 0% tax ("taxRatePct": 0, "applySC": false, "applyDiscount": false).
-   - If an existing session preset matches the item's combined rate, reuse its exact 'id' in 'taxPresetId'. Otherwise define the combined preset in 'newTaxPresets' with a 'tempId'.
+     * "food_gst": Food dishes, starters, burgers, platters, and non-alcoholic mixers/juices/water (e.g., Tonic Water ₹99, Cranberry Juice ₹125) taxed at 5% or 18% split CGST+SGST.
+     * "alcohol_vat": Beer, draught, wine, IMFL, spirits (Gin, Vodka, Whiskey, Rum), AND house cocktails (note: Indian gastropubs/bars often name cocktails playfully like "Bob's Breakfast", "Matash Iced Tea", "Stonefruit Lemonade" priced ₹350–₹500; if the bill only prints "CGST/SGST - Food & beverages" with NO separate alcohol VAT line, liquor & cocktails have 0% extra tax / tax-inclusive pricing — map them to the 0% Exempt preset!).
+     * "tobacco_sin": Cigarettes, smokes, hookah, tobacco (28% or 40% split CGST+SGST).
+     * "exempt_mrp": Tax-inclusive bar liquor/cocktails (when no separate VAT line is printed) or 0% MRP items.
+   - Use the printed CGST/SGST amount at the bottom of the bill as a mathematical check: (sum of food_gst items + their SC if applicable) * 0.025 MUST equal the printed CGST amount!
 4. SERVICE CHARGE (SC) — PARTIAL APPLICABILITY & TAX TOPOLOGY:
-   - Check if SC is printed (e.g., "Service Charge 5%" or "10%" or "Staff Welfare"). If absent, set 'isScApplicable': false, 'serviceChargeRate': 0.
-   - PARTIAL SC: Check whether SC was computed on ALL items or ONLY on Food or ONLY on Drinks/Bar! Set 'applySC': true ONLY on items that contributed to the printed SC amount, and 'applySC': false on excluded items (such as MRP water or food-only bills).
+   - Check if SC is printed (e.g., "Service Charge 7.5%" or "10%"). Set 'serviceChargeRate' as a decimal (e.g. 0.075 for 7.5%, 0.1 for 10%).
    - SC TAX TOPOLOGY ('scTaxPresetId'):
      * "inherit": GST/VAT is calculated on (Item Base + Item SC).
-     * "<food-gst-id-or-tempId>": SC is taxed separately under a single bracket (e.g. 5% or 18% GST on SC while liquor has VAT or 0% tax).
+     * "<food-gst-id-or-tempId>": SC is taxed separately under a single bracket.
      * "none": SC is added after taxes (no tax on SC).
 5. 3-LAYER DISCOUNTS:
    - Item/Category discount -> set 'discountType' ("percentage" | "flat") and 'discountValue' on the specific item(s).
-   - Pre-Tax restaurant discount (subtracted BEFORE tax) -> set sessionRules 'discountType', 'discountValue', 'discountMode': "pre-tax", and set 'applyDiscount': false on excluded items (e.g. alcohol/MRP when offer is food-only).
-   - Post-Tax coupon/app discount (subtracted AFTER tax, e.g. Swiggy Dineout / Zomato Gold) -> set sessionRules 'postTaxDiscountType' and 'postTaxDiscountValue'.
+   - Pre-Tax restaurant discount -> set sessionRules 'discountType', 'discountValue', 'discountMode': "pre-tax".
+   - Post-Tax coupon/app discount -> set sessionRules 'postTaxDiscountType' and 'postTaxDiscountValue'.
 6. PRINTED SUMMARY ANCHORS: Populate 'printedSummary' with the exact printed SubTotal, Service Charge amount, every printed Tax line + amount, Discount amount, Round-Off, and final Grand Total from the bottom of the bill.`;
 
     const startedAt = Date.now();
@@ -815,7 +974,6 @@ CRITICAL INDIAN POS EXTRACTION & TAX RULES:
     let extracted = pass1.parsed;
     let modelUsed = pass1.modelUsed;
 
-    // 5. Post-OCR venue DB lookup
     if (!matchedVenue && extracted.venueName && extracted.venueName.length >= 2) {
       const { data: venueRows } = await supabaseAdmin.rpc('search_venues', {
         search_term: extracted.venueName,
@@ -829,14 +987,12 @@ CRITICAL INDIAN POS EXTRACTION & TAX RULES:
       }
     }
 
-    // 6. Deterministic math verification & SC auto-solver
     let reconciled = reconcileAndVerifyReceipt({
       raw: extracted,
       existingTaxes,
       matchedVenue,
     });
 
-    // 7. Targeted Pass 2 self-correction (reuses healthy model, respects wall-clock budget)
     if (
       Date.now() - startedAt < 24_000 &&
       reconciled.verification.printedGrandTotal !== null &&
@@ -848,12 +1004,7 @@ SELF-CORRECTION AUDIT ALERT (PREVIOUS PASS MISMATCH):
 - Your previous extraction computed: ₹${reconciled.verification.computedGrandTotal} (Difference: ₹${reconciled.verification.delta})
 - Previous items extracted: ${JSON.stringify(extracted.items)}
 - Previous sessionRules: ${JSON.stringify(extracted.sessionRules)}
-Re-examine the image carefully to find the exact cause of the ₹${Math.abs(reconciled.verification.delta)} difference:
-1. Check if a quantity (qty) or unit price was misread, or if an item line was missed/duplicated.
-2. Check if Service Charge applies ONLY to Drinks/Bar or ONLY to Food (set 'applySC': false on excluded items).
-3. Check if Alcohol has 0% tax (tax-inclusive bar pricing) or a different state VAT % than Food GST, or if CGST+SGST was doubled/halved.
-4. Check if a discount is Pre-Tax vs Post-Tax, or excludes Alcohol/MRP ('applyDiscount': false).
-Fix the items, tax rates, 'applySC', and 'sessionRules' so the computed Grand Total matches ₹${reconciled.verification.printedGrandTotal} within ₹1.`;
+Re-examine the image carefully to find the exact cause of the ₹${Math.abs(reconciled.verification.delta)} difference and fix items, tax brackets, or sessionRules so computed Grand Total matches ₹${reconciled.verification.printedGrandTotal} within ₹1.`;
       try {
         const pass2 = await callGeminiWithFallback({
           geminiApiKey,

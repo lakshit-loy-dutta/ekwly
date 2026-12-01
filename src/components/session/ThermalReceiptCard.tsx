@@ -79,7 +79,7 @@ export default function ThermalReceiptCard({
   const gs = liveCalculation.globalSummary;
   const preTaxMultiplier = mathEngine.computePreTaxMultiplier(items, gs.preTaxDiscountAmount);
   const hasActivePreTaxBillDiscount = gs.preTaxDiscountAmount > 0;
-  const scPercent = Math.round(sessionRules.serviceChargeRate * 100);
+  const scPercent = Number((sessionRules.serviceChargeRate * 100).toFixed(2));
   const taxEntries = Object.entries(gs.taxBreakdown).filter(([, amount]) => amount > 0);
 
   return (

@@ -2,7 +2,7 @@
 
 > **Version:** 1.0.4 (Locked v3 Master Geometry)
 > **Brand Concept:** "The Equilibrium Monolith" — Equality in every bar, fairness in every split.
-> **Source Implementation:** `src/lib/brandPaths.ts` (planned Stage 4A), `src/components/ui/BrandLoader.tsx` & `scripts/generate-brand-assets.mjs`
+> **Source Implementation:** `src/lib/brandPaths.ts`, `src/lib/brandCanvas.ts`, `src/components/ui/BrandLoader.tsx` & `scripts/generate-brand-assets.mjs`
 
 ---
 
@@ -22,7 +22,7 @@ All three horizontal arms of the `E` and both horizontal bars of the negative-sp
 | **`=` Bar Geometry**        | `x="37.63"`, `width="40.63"`, `height="13.90"`, `rx="6.00"` | Upper bar `y="25.15"`, Lower bar `y="60.95"`                    |
 | **Corner Radii**            | Outer `12.00`, Inner fillet `7.00`, Pill tips `6.00`        | Smooth geometric precision                                      |
 
-### Canonical Path (`EKWLY_E_PATH`)
+### Canonical Path (`EKWLY_E_PATH` in `src/lib/brandPaths.ts`)
 
 ```text
 M 23.75 7.25 L 82.25 7.25 A 6.00 6.00 0 0 1 88.25 13.25 L 88.25 15.15 A 6.00 6.00 0 0 1 82.25 21.15 L 36.13 21.15 A 7.00 7.00 0 0 0 29.13 28.15 L 29.13 36.05 A 7.00 7.00 0 0 0 36.13 43.05 L 62.15 43.05 A 6.00 6.00 0 0 1 68.15 49.05 L 68.15 50.95 A 6.00 6.00 0 0 1 62.15 56.95 L 36.13 56.95 A 7.00 7.00 0 0 0 29.13 63.95 L 29.13 71.85 A 7.00 7.00 0 0 0 36.13 78.85 L 82.25 78.85 A 6.00 6.00 0 0 1 88.25 84.85 L 88.25 86.75 A 6.00 6.00 0 0 1 82.25 92.75 L 23.75 92.75 A 12.00 12.00 0 0 1 11.75 80.75 L 11.75 19.25 A 12.00 12.00 0 0 1 23.75 7.25 Z
@@ -41,7 +41,7 @@ M 23.75 7.25 L 82.25 7.25 A 6.00 6.00 0 0 1 88.25 13.25 L 88.25 15.15 A 6.00 6.0
 
 | Role                               | Dark Mode (OLED Deep Slate)               | Light Mode (Crisp Daylight)       |
 | :--------------------------------- | :---------------------------------------- | :-------------------------------- |
-| **App Canvas**                     | `#050914`                                 | `#F2F8FF` / `#FFFFFF`             |
+| **App Canvas**                     | `#050914`                                 | `#F5F8FC` / `#FFFFFF`             |
 | **Icon Badge Gradient**            | `#071226` -> `#0F2342` (Border `#1E3A5F`) | Same (always dark squircle badge) |
 | **`E` Monolith Fill**              | `#FFFFFF`                                 | `#050914`                         |
 | **`kwly` Stroke (`--brand-kwly`)** | `#93C5FD`                                 | `#0284C7`                         |
@@ -54,7 +54,7 @@ M 23.75 7.25 L 82.25 7.25 A 6.00 6.00 0 0 1 88.25 13.25 L 88.25 15.15 A 6.00 6.0
 1. **`lockin` (1.0s Magnetic Lock-In):** Staggered `=` bar slide-in with overshoot (`cubic-bezier(0.22, 1, 0.36, 1)`) for initial boot and room loading.
 2. **`equalizer` (1.0s Counter-Phase Equalizer):** Alternating horizontal balance (`cubic-bezier(0.45, 0, 0.55, 1)`).
 3. **`scan` (1.2s AI Laser Scan):** Vertical `#38BDF8` sweep (`y: 12 -> 86 -> 12`) during receipt OCR.
-4. **Reduced Motion Requirement (Stage 4A — `AUD-14`):** All loader animations must honor OS `prefers-reduced-motion` via Framer Motion `<MotionConfig reducedMotion="user">`, and `<BrandLogo boxed/>` must use React `useId()` for its `<linearGradient>` ID.
+4. **Reduced Motion & Unique IDs (`AUD-14` — Verified Stage 4A):** All loader animations respect OS `prefers-reduced-motion` via Framer Motion `<MotionConfig reducedMotion="user">`, and `<BrandLogo boxed/>` uses React `useId()` for its `<linearGradient>` ID.
 
 ---
 

@@ -158,7 +158,7 @@ export default function SessionContextBar({ savedSquads, onApplySquad, onOpenRos
                     <span className="text-[0.7rem] text-muted truncate">
                       {v.tax_presets ? v.tax_presets.length : 0} tax brackets ·{' '}
                       {v.service_charge_rate > 0
-                        ? `${Math.round(utils.normalizeScRate(v.service_charge_rate) * 100)}% S.C.`
+                        ? `${Number((utils.normalizeScRate(v.service_charge_rate) * 100).toFixed(2))}% S.C.`
                         : 'No S.C.'}
                     </span>
                   </div>

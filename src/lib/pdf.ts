@@ -169,7 +169,7 @@ export const exportToPDF = async (
     }
 
     if (gs.serviceCharge > 0) {
-      const scPct = Math.round(serviceChargeRate * 100);
+      const scPct = Number((serviceChargeRate * 100).toFixed(2));
       summaryData.push([`Service Charge (${scPct}%):`, `Rs. ${gs.serviceCharge.toFixed(2)}`]);
     }
 
