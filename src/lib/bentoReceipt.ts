@@ -22,7 +22,7 @@ export interface TransferQrEntry {
  * Draws a skeuomorphic thermal receipt paper sheet with 28 serrated sawtooth teeth
  * at the top and bottom plus side ticket notches.
  */
-function drawSkeuomorphicReceiptSheet(
+export function drawSkeuomorphicReceiptSheet(
   ctx: CanvasRenderingContext2D,
   x: number,
   yTop: number,

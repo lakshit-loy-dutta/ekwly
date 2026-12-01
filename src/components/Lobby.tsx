@@ -9,9 +9,10 @@ interface Props {
   onClose: () => void;
   onLaunch?: (name: string, pin: string) => void;
   onJoin: (id: string, pin: string) => void;
+  onJoinTrip?: (tripId: string, pin: string) => void;
 }
 
-export default function Lobby({ onClose, onJoin }: Props) {
+export default function Lobby({ onClose, onJoin, onJoinTrip }: Props) {
   const [joinId, setJoinId] = useState('');
   const [joinPin, setJoinPin] = useState('');
   const [isScanningQr, setIsScanningQr] = useState(false);
@@ -23,15 +24,22 @@ export default function Lobby({ onClose, onJoin }: Props) {
       return;
     }
     utils.haptic('medium');
-    onJoin(joinId.trim().toLowerCase(), joinPin.trim());
+    const cleanId = joinId.trim().toLowerCase();
+    if (cleanId.startsWith('tr-') && onJoinTrip) {
+      onJoinTrip(cleanId, joinPin.trim());
+    } else {
+      onJoin(cleanId, joinPin.trim());
+    }
   };
 
   const handleScannedRoomUrl = (scannedUrl: string) => {
     const parsed = utils.parseEkwlyQr(scannedUrl);
     if (parsed?.type === 'session' && parsed.pin) {
       onJoin(parsed.sessionId, parsed.pin);
+    } else if (parsed?.type === 'trip' && parsed.pin && onJoinTrip) {
+      onJoinTrip(parsed.tripId, parsed.pin);
     } else {
-      showToast('Invalid room QR code.', 'error');
+      showToast('Invalid room or trip QR code.', 'error');
     }
   };
 

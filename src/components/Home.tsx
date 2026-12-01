@@ -6,7 +6,13 @@ import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
 import { useUserEntitlement } from '../lib/entitlements';
 import { showToast, utils } from '../lib/utils';
-import type { DatabaseSession, GlobalLedgerRow, NettedBalanceRow, SavedSquad } from '../lib/types';
+import type {
+  DatabaseSession,
+  DatabaseTrip,
+  GlobalLedgerRow,
+  NettedBalanceRow,
+  SavedSquad,
+} from '../lib/types';
 import QrScannerModal from './ui/QrScannerModal';
 import ConfirmSheet from './ui/ConfirmSheet';
 import BrandLoader from './ui/BrandLoader';
@@ -17,6 +23,7 @@ import CreateTripSheet, { type LocalTripFolder } from './home/CreateTripSheet';
 
 interface CachedHomeData {
   recentSessions: DatabaseSession[];
+  trips: DatabaseTrip[];
   owedToMe: number;
   iOwe: number;
   topPendingCreditors: NettedBalanceRow[];
@@ -25,6 +32,7 @@ interface CachedHomeData {
 interface Props {
   onOpenLobby: (mode: 'create' | 'join', customTitle?: string) => void;
   onJoinSession: (sessionId: string, pin: string) => void;
+  onOpenTrip: (tripId: string, pin?: string | null) => void;
   onLaunchSquadSession?: (squad: SavedSquad) => void;
   onViewLedger: () => void;
   onOpenProPlans?: () => void;
@@ -35,6 +43,7 @@ interface Props {
 export default function Home({
   onOpenLobby,
   onJoinSession,
+  onOpenTrip,
   onLaunchSquadSession,
   onViewLedger,
   onOpenProPlans,
@@ -48,6 +57,7 @@ export default function Home({
   const [recentSessions, setRecentSessions] = useState<DatabaseSession[]>(
     cached?.recentSessions || []
   );
+  const [trips, setTrips] = useState<DatabaseTrip[]>(cached?.trips || []);
   const [owedToMe, setOwedToMe] = useState(cached?.owedToMe || 0);
   const [iOwe, setIOwe] = useState(cached?.iOwe || 0);
   const [topPending, setTopPending] = useState<NettedBalanceRow[]>(
@@ -59,7 +69,7 @@ export default function Home({
   );
 
   const tripStorageKey = `ekwly_trips_${user?.id || 'guest'}`;
-  const [tripFolders, setTripFolders] = useState<LocalTripFolder[]>(() => {
+  const [legacyTripFolders, setLegacyTripFolders] = useState<LocalTripFolder[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
       return JSON.parse(localStorage.getItem(tripStorageKey) || '[]');
@@ -80,9 +90,9 @@ export default function Home({
     setSavedSquads(utils.getSavedSquads(user?.id));
     if (typeof window === 'undefined') return;
     try {
-      setTripFolders(JSON.parse(localStorage.getItem(tripStorageKey) || '[]'));
+      setLegacyTripFolders(JSON.parse(localStorage.getItem(tripStorageKey) || '[]'));
     } catch {
-      setTripFolders([]);
+      setLegacyTripFolders([]);
     }
   }, [user?.id, tripStorageKey]);
 
@@ -92,26 +102,30 @@ export default function Home({
         setIsLoading(false);
         return;
       }
-      const [sessionRes, creditorRes, debtorRes] = await Promise.all([
+      const [sessionRes, tripsRes, creditorRes, debtorRes] = await Promise.all([
         supabase
           .from('sessions')
-          .select('id, name, venue_name, host_id, status, created_at')
+          .select('id, name, venue_name, host_id, status, created_at, trip_id, session_kind')
           .order('created_at', { ascending: false })
           .limit(20),
+        supabase.from('trips').select('*').order('created_at', { ascending: false }).limit(20),
         supabase.from('global_ledger').select('*').eq('creditor_id', user.id),
         supabase.from('global_ledger').select('*').eq('debtor_id', user.id),
       ]);
       const nextSessions = (sessionRes.data || []) as DatabaseSession[];
+      const nextTrips = (tripsRes.data || []) as DatabaseTrip[];
       const netted = utils.netBilateralBalances(
         (creditorRes.data || []) as GlobalLedgerRow[],
         (debtorRes.data || []) as GlobalLedgerRow[]
       );
       setRecentSessions(nextSessions);
+      setTrips(nextTrips);
       setOwedToMe(netted.totalOwedToMe);
       setIOwe(netted.totalIOwe);
       setTopPending(netted.netOwedToMe.slice(0, 3));
       swrCache.set<CachedHomeData>(cacheKey, {
         recentSessions: nextSessions,
+        trips: nextTrips,
         owedToMe: netted.totalOwedToMe,
         iOwe: netted.totalIOwe,
         topPendingCreditors: netted.netOwedToMe.slice(0, 3),
@@ -121,10 +135,12 @@ export default function Home({
     fetchDashboardData();
   }, [user, cacheKey]);
 
-  const saveTripsToStorage = (nextTrips: LocalTripFolder[]) => {
-    setTripFolders(nextTrips);
+  const removeLegacyFolder = (legacyId: string) => {
+    const next = legacyTripFolders.filter((f) => f.id !== legacyId);
+    setLegacyTripFolders(next);
     if (typeof window !== 'undefined') {
-      localStorage.setItem(tripStorageKey, JSON.stringify(nextTrips));
+      if (next.length === 0) localStorage.removeItem(tripStorageKey);
+      else localStorage.setItem(tripStorageKey, JSON.stringify(next));
     }
   };
 
@@ -132,8 +148,10 @@ export default function Home({
     const parsed = utils.parseEkwlyQr(scannedUrl);
     if (parsed?.type === 'session' && parsed.pin) {
       onJoinSession(parsed.sessionId, parsed.pin);
+    } else if (parsed?.type === 'trip' && parsed.pin) {
+      onOpenTrip(parsed.tripId, parsed.pin);
     } else {
-      showToast('Invalid room QR code.', 'error');
+      showToast('Invalid room or trip QR code.', 'error');
     }
   };
 
@@ -144,6 +162,7 @@ export default function Home({
     setRecentSessions(updated);
     swrCache.set<CachedHomeData>(cacheKey, {
       recentSessions: updated,
+      trips,
       owedToMe,
       iOwe,
       topPendingCreditors: topPending,
@@ -216,12 +235,13 @@ export default function Home({
       <CreateTripSheet
         isOpen={showCreateTripModal}
         onClose={() => setShowCreateTripModal(false)}
+        userId={user?.id || null}
+        savedSquads={savedSquads}
         recentSessions={recentSessions}
         getSessionTitle={getSessionTitle}
-        onCreateTrip={(newTrip) => {
-          saveTripsToStorage([newTrip, ...tripFolders]);
-          setWorkspaceTab('trips');
-          showToast(`Created "${newTrip.name}" trip folder.`, 'success');
+        onTripCreated={(tripId, pin) => {
+          swrCache.invalidate('home_');
+          onOpenTrip(tripId, pin);
         }}
       />
 
@@ -352,7 +372,7 @@ export default function Home({
                 { id: 'all' as const, label: `All (${recentSessions.length})` },
                 { id: 'draft' as const, label: 'Drafts' },
                 { id: 'locked' as const, label: 'Locked' },
-                { id: 'trips' as const, label: `Trips (${tripFolders.length})` },
+                { id: 'trips' as const, label: `Trips (${trips.length})` },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -383,10 +403,16 @@ export default function Home({
 
           {workspaceTab === 'trips' ? (
             <TripsSection
-              tripFolders={tripFolders}
-              onSaveTrips={saveTripsToStorage}
+              trips={trips}
+              legacyFolders={legacyTripFolders}
+              currentUserId={user?.id || null}
+              onOpenTrip={(tripId) => onOpenTrip(tripId)}
               onOpenCreateTrip={() => setShowCreateTripModal(true)}
-              onAddBillToTrip={(tripName) => onOpenLobby('create', `${tripName} — Bill`)}
+              onLegacyMigrated={(legacyId, newTripId) => {
+                removeLegacyFolder(legacyId);
+                swrCache.invalidate('home_');
+                onOpenTrip(newTripId);
+              }}
             />
           ) : (
             <>

@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
 import { showToast, utils } from '../lib/utils';
 import type { SavedSquad } from '../lib/types';
+import { exportTripBentoCard, exportTripToPDF } from '../lib/tripExports';
 import Auth from './Auth';
 import BottomSheet from './ui/BottomSheet';
 import BottomDock, { type DockTab } from './ui/BottomDock';
@@ -36,9 +37,10 @@ const Profile = lazy(() => import('./Profile'));
 const Friends = lazy(() => import('./Friends'));
 const Ledger = lazy(() => import('./Ledger'));
 const Analytics = lazy(() => import('./Analytics'));
+const TripWorkspace = lazy(() => import('./trips/TripWorkspace'));
 
 type ViewState =
-  'auth' | 'home' | 'lobby' | 'session' | 'profile' | 'friends' | 'ledger' | 'analytics';
+  'auth' | 'home' | 'lobby' | 'session' | 'trip' | 'profile' | 'friends' | 'ledger' | 'analytics';
 
 export default function AppRouter() {
   const [isAuthChecking, setIsAuthChecking] = useState(true);
@@ -47,6 +49,9 @@ export default function AppRouter() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeSessionPin, setActiveSessionPin] = useState<string | null>(null);
   const [activeSessionName, setActiveSessionName] = useState<string | null>(null);
+  const [activeTripId, setActiveTripId] = useState<string | null>(null);
+  const [activeTripPin, setActiveTripPin] = useState<string | null>(null);
+  const [returnToTripId, setReturnToTripId] = useState<string | null>(null);
   const [isHost, setIsHost] = useState<boolean>(false);
   const [isOnboarding, setIsOnboarding] = useState<boolean>(false);
 
@@ -144,8 +149,34 @@ export default function AppRouter() {
         try {
           const needsOnboarding = await checkUserOnboardingAndLinks(sessionUser);
           const urlParams = new URLSearchParams(window.location.search);
+          const tId = urlParams.get('t');
           const sId = urlParams.get('s');
           const pin = urlParams.get('p');
+
+          if (tId) {
+            const { data: isTripValid } = await supabase.rpc('join_trip_with_pin', {
+              p_trip_id: tId,
+              p_pin: pin || null,
+            });
+            if (isTripValid) {
+              let resolvedTripPin = pin || localStorage.getItem('ekwly_trip_pin_' + tId) || '';
+              if (!resolvedTripPin) {
+                const { data: hostPin } = await supabase.rpc('get_trip_host_pin', {
+                  p_trip_id: tId,
+                });
+                if (hostPin) resolvedTripPin = hostPin;
+              }
+              if (resolvedTripPin) localStorage.setItem('ekwly_trip_pin_' + tId, resolvedTripPin);
+              setActiveTripId(tId);
+              setActiveTripPin(resolvedTripPin || null);
+              setCurrentView('trip');
+              window.history.replaceState({ view: 'trip' }, '', `?t=${tId}`);
+              return;
+            } else {
+              showToast('Invalid Trip ID or PIN.', 'error');
+              window.history.replaceState({ view: 'home' }, '', window.location.pathname);
+            }
+          }
 
           if (sId) {
             const { data: isValid } = await supabase.rpc('join_session_with_pin', {
@@ -286,7 +317,8 @@ export default function AppRouter() {
 
   const handleInstantCreateSession = async (
     customInitialName?: string | null,
-    pendingSquadMembers?: SavedSquad['members']
+    pendingSquadMembers?: SavedSquad['members'],
+    tripId?: string | null
   ) => {
     const newId = Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
     const generatedPin = Math.floor(1000 + Math.random() * 9000).toString();
@@ -300,6 +332,7 @@ export default function AppRouter() {
         p_id: newId,
         p_pin: generatedPin,
         p_name: customInitialName || null,
+        p_trip_id: tripId || null,
       });
       if (error) {
         console.error('create_session_room failed:', error);
@@ -311,6 +344,7 @@ export default function AppRouter() {
     setActiveSessionPin(generatedPin);
     setActiveSessionName(customInitialName || null);
     setIsHost(true);
+    setReturnToTripId(tripId || null);
     navigateTo('session', `?s=${newId}`);
     return newId;
   };
@@ -329,7 +363,7 @@ export default function AppRouter() {
     navigateTo('lobby');
   };
 
-  const handleJoinSession = async (id: string, pin: string) => {
+  const handleJoinSession = async (id: string, pin: string, fromTripId?: string | null) => {
     const { data: isValid } = await supabase.rpc('join_session_with_pin', {
       p_session_id: id,
       p_pin: pin || null,
@@ -345,22 +379,62 @@ export default function AppRouter() {
       setActiveSessionPin(resolvedPin || null);
       setActiveSessionName(null);
       setIsHost(localStorage.getItem('ekwly_host_' + id) === 'true');
+      setReturnToTripId(fromTripId || null);
       navigateTo('session', `?s=${id}`);
     } else {
       showToast('Invalid Room ID or PIN!', 'error');
     }
   };
 
-  const handleLeaveSession = () => {
+  const handleOpenTrip = async (tripId: string, pin?: string | null) => {
+    const { data: isValid } = await supabase.rpc('join_trip_with_pin', {
+      p_trip_id: tripId,
+      p_pin: pin || null,
+    });
+    if (isValid) {
+      let resolvedPin = pin || localStorage.getItem('ekwly_trip_pin_' + tripId) || '';
+      if (!resolvedPin) {
+        const { data: hostPin } = await supabase.rpc('get_trip_host_pin', { p_trip_id: tripId });
+        if (hostPin) resolvedPin = hostPin;
+      }
+      if (resolvedPin) localStorage.setItem('ekwly_trip_pin_' + tripId, resolvedPin);
+      setActiveTripId(tripId);
+      setActiveTripPin(resolvedPin || null);
+      setReturnToTripId(null);
+      navigateTo('trip', `?t=${tripId}`);
+    } else {
+      showToast('Invalid Trip ID or PIN!', 'error');
+    }
+  };
+  const handleLeaveTrip = () => {
     swrCache.invalidate('home_');
     swrCache.invalidate('ledger_');
     swrCache.invalidate('analytics_');
     window.history.pushState({ view: 'home' }, '', window.location.pathname);
+    setActiveTripId(null);
+    setActiveTripPin(null);
+    setReturnToTripId(null);
+    setCurrentView('home');
+  };
+
+  const handleLeaveSession = () => {
+    swrCache.invalidate('home_');
+    swrCache.invalidate('ledger_');
+    swrCache.invalidate('analytics_');
+    const parentTrip = returnToTripId;
     setActiveSessionId(null);
     setActiveSessionPin(null);
     setActiveSessionName(null);
     setIsHost(false);
-    setCurrentView('home');
+    setReturnToTripId(null);
+    if (parentTrip) {
+      setActiveTripId(parentTrip);
+      window.history.pushState({ view: 'trip' }, '', `?t=${parentTrip}`);
+      setCurrentView('trip');
+    } else {
+      window.history.pushState({ view: 'home' }, '', window.location.pathname);
+      setCurrentView('home');
+    }
   };
 
   const handleSignOut = async () => {
@@ -380,6 +454,7 @@ export default function AppRouter() {
 
   const isSubView =
     currentView === 'session' ||
+    currentView === 'trip' ||
     currentView === 'profile' ||
     currentView === 'friends' ||
     currentView === 'ledger' ||
@@ -399,20 +474,25 @@ export default function AppRouter() {
     if (currentView === 'friends') return 'Dining Network';
     if (currentView === 'ledger') return 'Global Ledger';
     if (currentView === 'analytics') return 'Personal Insights';
+    if (currentView === 'trip') return 'Trip Workspace';
     return 'Split Workbench';
   };
-
+  const isTripInvite = currentView === 'trip';
+  const inviteId = isTripInvite ? activeTripId : activeSessionId;
+  const invitePin = isTripInvite ? activeTripPin : activeSessionPin;
   const inviteUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}?s=${activeSessionId}&p=${activeSessionPin}`
+      ? `${window.location.origin}${window.location.pathname}?${isTripInvite ? 't' : 's'}=${inviteId}&p=${invitePin}`
       : '';
 
   const handleShareInvite = async () => {
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'Join my Ekwly Split!',
-          text: `Tap to join my live bill split on Ekwly (PIN: ${activeSessionPin}):`,
+          title: isTripInvite ? 'Join my Ekwly Trip!' : 'Join my Ekwly Split!',
+          text: isTripInvite
+            ? `Tap to join our shared trip on Ekwly (PIN: ${invitePin}):`
+            : `Tap to join my live bill split on Ekwly (PIN: ${invitePin}):`,
           url: inviteUrl,
         });
       } catch (err) {
@@ -460,7 +540,11 @@ export default function AppRouter() {
                     <button
                       type="button"
                       onClick={
-                        currentView === 'session' ? handleLeaveSession : () => navigateTo('home')
+                        currentView === 'session'
+                          ? handleLeaveSession
+                          : currentView === 'trip'
+                            ? handleLeaveTrip
+                            : () => navigateTo('home')
                       }
                       className="p-2 -ml-2 rounded-full text-primary hover:bg-subtle active:bg-border transition-colors shrink-0"
                       aria-label="Go Back"
@@ -508,17 +592,25 @@ export default function AppRouter() {
                   </button>
                 )}
 
-                {currentView === 'session' && (
+                {(currentView === 'session' || currentView === 'trip') && (
                   <button
                     type="button"
                     onClick={() => {
                       utils.haptic('light');
-                      if (typeof window !== 'undefined' && activeSessionId) {
-                        window.dispatchEvent(
-                          new CustomEvent('ekwly:enable-realtime', {
-                            detail: { sessionId: activeSessionId },
-                          })
-                        );
+                      if (typeof window !== 'undefined') {
+                        if (currentView === 'session' && activeSessionId) {
+                          window.dispatchEvent(
+                            new CustomEvent('ekwly:enable-realtime', {
+                              detail: { sessionId: activeSessionId },
+                            })
+                          );
+                        } else if (currentView === 'trip' && activeTripId) {
+                          window.dispatchEvent(
+                            new CustomEvent('ekwly:enable-trip-realtime', {
+                              detail: { tripId: activeTripId },
+                            })
+                          );
+                        }
                       }
                       setShowInviteModal(true);
                     }}
@@ -569,12 +661,13 @@ export default function AppRouter() {
         <BottomSheet
           isOpen={showInviteModal}
           onClose={() => setShowInviteModal(false)}
-          title="Invite to Table"
+          title={isTripInvite ? 'Invite to Trip' : 'Invite to Table'}
         >
           <div className="flex flex-col items-center">
             <p className="text-sm text-muted text-center mb-6">
-              Have your friends scan this QR code to join the live session, or share the direct link
-              below.
+              {isTripInvite
+                ? 'Have friends scan this QR code to join this shared trip, log expenses, and view the consolidated ledger.'
+                : 'Have your friends scan this QR code to join the live session, or share the direct link below.'}
             </p>
 
             <div className="bg-white p-6 rounded-3xl shadow-sm border border-border mb-6">
@@ -591,24 +684,22 @@ export default function AppRouter() {
               ) : (
                 <Copy size={18} />
               )}
-              Share Room Link
+              {isTripInvite ? 'Share Trip Link' : 'Share Room Link'}
             </button>
 
             <div className="flex gap-4 w-full">
               <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
                 <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1">
-                  Room ID
+                  {isTripInvite ? 'Trip ID' : 'Room ID'}
                 </p>
-                <p className="text-base font-mono font-bold text-main truncate">
-                  {activeSessionId}
-                </p>
+                <p className="text-base font-mono font-bold text-main truncate">{inviteId}</p>
               </div>
               <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
                 <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1">
-                  Room PIN
+                  {isTripInvite ? 'Trip PIN' : 'Room PIN'}
                 </p>
                 <p className="text-base font-mono font-bold text-primary tracking-widest tabular-nums">
-                  {activeSessionPin}
+                  {invitePin}
                 </p>
               </div>
             </div>
@@ -751,6 +842,7 @@ export default function AppRouter() {
                   <Home
                     onOpenLobby={handleOpenLobby}
                     onJoinSession={handleJoinSession}
+                    onOpenTrip={handleOpenTrip}
                     onLaunchSquadSession={handleLaunchSquadSession}
                     onViewLedger={() => navigateTo('ledger')}
                     onOpenProPlans={() => setShowProSheet(true)}
@@ -833,6 +925,33 @@ export default function AppRouter() {
                     initialMode={lobbyMode}
                     onClose={() => navigateTo('home')}
                     onJoin={handleJoinSession}
+                    onJoinTrip={(tId, pin) => handleOpenTrip(tId, pin)}
+                  />
+                </motion.div>
+              )}
+
+              {currentView === 'trip' && activeTripId && (
+                <motion.div
+                  key="trip"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex-1 flex flex-col"
+                >
+                  <TripWorkspace
+                    tripId={activeTripId}
+                    onExit={handleLeaveTrip}
+                    onOpenSession={(sid) => handleJoinSession(sid, '', activeTripId)}
+                    onCreateVenueBillInTrip={(tid, tripName) =>
+                      handleInstantCreateSession(`${tripName} — Stop`, undefined, tid)
+                    }
+                    onExportTripBento={(trip, analytics, upiMap, qrRefs) =>
+                      exportTripBentoCard({ trip, analytics, upiMap, qrRefs, mode: 'share' })
+                    }
+                    onExportTripPdf={(mode, trip, analytics, upiMap, qrRefs) =>
+                      exportTripToPDF({ trip, analytics, upiMap, qrRefs, mode })
+                    }
                   />
                 </motion.div>
               )}

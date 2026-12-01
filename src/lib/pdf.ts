@@ -1,4 +1,4 @@
-import { showToast, utils } from './utils';
+import { showToast } from './utils';
 import { mathEngine } from './mathEngine';
 import { renderBrandWordmarkPngDataUrl, renderSvgElementToPngDataUrl } from './brandCanvas';
 import { exportOrShareBlob } from './fileExport';
