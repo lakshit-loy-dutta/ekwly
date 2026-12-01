@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Receipt, CreditCard, ArrowRight, Wallet, Trash2, Check, Users } from 'lucide-react';
+import { Receipt, CreditCard, Wallet, Check, Users } from 'lucide-react';
 import { SessionProvider, useSessionContext } from '../lib/SessionContext';
 import { mathEngine } from '../lib/mathEngine';
 import { exportToPDF } from '../lib/pdf';
@@ -12,7 +12,6 @@ import Payments from './session/Payments';
 import BottomSheet from './ui/BottomSheet';
 import ConfirmSheet from './ui/ConfirmSheet';
 import BrandLoader from './ui/BrandLoader';
-import AnimatedNumber from './ui/AnimatedNumber';
 
 interface Props {
   sessionId: string | null;
@@ -200,7 +199,7 @@ function ActiveSessionContent({
               <button
                 type="button"
                 onClick={() => handleSwitchTab('workbench')}
-                className={`relative py-2 px-3 rounded-xl text-xs font-extrabold tracking-tight flex items-center justify-center gap-2 transition-colors z-10 ${
+                className={`relative py-2 px-3 rounded-xl text-xs font-semibold tracking-tight flex items-center justify-center gap-2 transition-colors z-10 ${
                   activeTab === 'workbench' ? 'text-white' : 'text-muted hover:text-main'
                 }`}
               >
@@ -208,17 +207,17 @@ function ActiveSessionContent({
                   <motion.div
                     layoutId="ekwly-workbench-tab"
                     transition={{ type: 'spring', stiffness: 500, damping: 34, mass: 0.8 }}
-                    className="absolute inset-0 bg-primary rounded-xl shadow-[0_2px_12px_rgba(0,128,255,0.4)] -z-10"
+                    className="absolute inset-0 bg-primary rounded-xl -z-10"
                   />
                 )}
                 <Receipt size={15} />
-                <span>1. Receipt &amp; Split</span>
+                <span>Receipt &amp; split</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleSwitchTab('settle')}
-                className={`relative py-2 px-3 rounded-xl text-xs font-extrabold tracking-tight flex items-center justify-center gap-2 transition-colors z-10 ${
+                className={`relative py-2 px-3 rounded-xl text-xs font-semibold tracking-tight flex items-center justify-center gap-2 transition-colors z-10 ${
                   activeTab === 'settle' ? 'text-white' : 'text-muted hover:text-main'
                 }`}
               >
@@ -226,11 +225,11 @@ function ActiveSessionContent({
                   <motion.div
                     layoutId="ekwly-workbench-tab"
                     transition={{ type: 'spring', stiffness: 500, damping: 34, mass: 0.8 }}
-                    className="absolute inset-0 bg-primary rounded-xl shadow-[0_2px_12px_rgba(0,128,255,0.4)] -z-10"
+                    className="absolute inset-0 bg-primary rounded-xl -z-10"
                   />
                 )}
                 <CreditCard size={15} />
-                <span>2. Settle &amp; Collect</span>
+                <span>Settle &amp; collect</span>
               </button>
             </div>
           </div>
@@ -250,19 +249,10 @@ function ActiveSessionContent({
             transition={{ duration: 0.15 }}
             className="flex flex-col flex-1 relative z-10"
           >
-            <ReceiptWorkbench />
-
-            {isHost && (
-              <div className="px-4 pt-2 pb-28 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="text-xs font-bold text-muted hover:text-danger flex items-center gap-1.5 py-2 px-4 rounded-xl transition-colors"
-                >
-                  <Trash2 size={14} /> Delete Session Room
-                </button>
-              </div>
-            )}
+            <ReceiptWorkbench
+              onSwitchToSettle={() => handleSwitchTab('settle')}
+              onRequestDeleteRoom={() => setShowDeleteConfirm(true)}
+            />
           </motion.div>
         ) : (
           <motion.div
@@ -275,22 +265,22 @@ function ActiveSessionContent({
           >
             {/* "WHO PAID THE RESTAURANT BILL?" CARD WITH 1-TAP PAYER CHIPS */}
             {sessionStatus !== 'locked' && (
-              <div className="mx-4 mb-4 glass-card rounded-2xl p-4 flex flex-col gap-3">
+              <div className="mx-4 mb-4 surface-card rounded-2xl p-4 flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Wallet size={15} className="text-primary" />
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-main">
-                      Who Paid the Restaurant Bill?
+                    <span className="text-sm font-semibold text-main">
+                      Who paid the restaurant?
                     </span>
                   </div>
-                  <span className="text-xs font-extrabold text-primary tabular-nums">
+                  <span className="text-xs font-bold text-primary tabular-nums">
                     {utils.formatMoney(grandTotal)}
                   </span>
                 </div>
 
-                <p className="text-[0.72rem] text-muted leading-relaxed -mt-1">
-                  Tap the person who paid the waiter/cashier so everyone else&apos;s settlements
-                  route to them:
+                <p className="text-xs text-muted leading-relaxed -mt-1">
+                  Select who settled the cashier bill so everyone else&apos;s transfers route to
+                  them.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -305,9 +295,9 @@ function ActiveSessionContent({
                         type="button"
                         disabled={!isHost}
                         onClick={() => assignSinglePayer(m.id)}
-                        className={`h-9 px-3 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-all active:scale-95 ${
+                        className={`h-9 px-3 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors active:scale-95 ${
                           isSolePayer
-                            ? 'bg-primary text-white border-primary shadow-2xs'
+                            ? 'bg-primary text-white border-primary'
                             : 'bg-page text-main border-border hover:border-primary/40'
                         }`}
                       >
@@ -323,7 +313,7 @@ function ActiveSessionContent({
                       utils.haptic('light');
                       setShowPayerSheet(true);
                     }}
-                    className={`h-9 px-3 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-all ${
+                    className={`h-9 px-3 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors ${
                       activePayers.length > 1
                         ? 'bg-primary/15 text-primary border-primary/40'
                         : 'bg-page text-muted border-border hover:text-main'
@@ -332,8 +322,8 @@ function ActiveSessionContent({
                     <Users size={13} />
                     <span>
                       {activePayers.length > 1
-                        ? `${activePayers.length} Payers Split Bill`
-                        : 'Multiple Payers...'}
+                        ? `${activePayers.length} payers split bill`
+                        : 'Multiple payers'}
                     </span>
                   </button>
                 </div>
@@ -362,30 +352,6 @@ function ActiveSessionContent({
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* FLOATING GLASSMORPHIC BOTTOM SUMMARY & CTA BAR (ON TAB 1) */}
-      {activeTab === 'workbench' && (
-        <div className="fixed bottom-0 left-0 right-0 z-30 pointer-events-none flex justify-center px-4 pb-4 pb-safe">
-          <div className="pointer-events-auto w-full max-w-xl glass-dock rounded-3xl p-3.5 flex items-center justify-between gap-3 gpu-layer">
-            <div className="flex flex-col pl-1.5">
-              <span className="text-[0.65rem] font-bold uppercase tracking-widest text-muted">
-                Grand Total ({items.length} {items.length === 1 ? 'item' : 'items'})
-              </span>
-              <span className="text-xl font-extrabold text-main tabular-nums">
-                <AnimatedNumber value={grandTotal} />
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => handleSwitchTab('settle')}
-              className="h-11 px-5 premium-gradient-card text-white rounded-2xl font-bold text-sm flex items-center gap-2 shadow-sm active:scale-95 transition-transform"
-            >
-              Review &amp; Settle <ArrowRight size={17} />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* MULTI-PAYER CASHIER DRAWER */}
       <BottomSheet

@@ -1,54 +1,111 @@
-import { showToast } from './utils';
+import { useState, useEffect, useCallback } from 'react';
+import { supabase } from './supabase';
+import { swrCache } from './swrCache';
 
-export type ExportOutcome = 'shared' | 'downloaded' | 'cancelled';
+export const FREE_MONTHLY_AI_SCANS = 3;
 
-export async function exportOrShareBlob(params: {
-  blob: Blob;
-  fileName: string;
-  mimeType: string;
-  mode?: 'share' | 'download';
-  title?: string;
-  text?: string;
-  shareToast?: string | null;
-  downloadToast?: string | null;
-}): Promise<ExportOutcome> {
-  const {
-    blob,
-    fileName,
-    mimeType,
-    mode = 'download',
-    title,
-    text,
-    shareToast,
-    downloadToast,
-  } = params;
+export interface RawEntitlementProfile {
+  ai_scans_used?: number | null;
+  last_scan_reset?: string | null;
+  pro_expires_at?: string | null;
+  email?: string | null;
+}
 
-  if (
-    mode === 'share' &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.canShare === 'function'
-  ) {
-    const file = new File([blob], fileName, { type: mimeType });
-    if (navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ title, text, files: [file] });
-        if (shareToast) showToast(shareToast, 'success');
-        return 'shared';
-      } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') {
-          return 'cancelled';
-        }
-      }
-    }
+export interface UserEntitlement {
+  isPro: boolean;
+  proExpiresAt: string | null;
+  scansUsed: number;
+  scansRemaining: number;
+  email: string;
+}
+
+const DEFAULT_ENTITLEMENT: UserEntitlement = {
+  isPro: false,
+  proExpiresAt: null,
+  scansUsed: 0,
+  scansRemaining: FREE_MONTHLY_AI_SCANS,
+  email: '',
+};
+
+export function computeUserEntitlement(
+  profile: RawEntitlementProfile | null | undefined,
+  now: Date = new Date()
+): UserEntitlement {
+  if (!profile) return { ...DEFAULT_ENTITLEMENT };
+
+  const exp = profile.pro_expires_at || null;
+  const isPro = Boolean(exp && new Date(exp) > now);
+  const lastReset = new Date(profile.last_scan_reset || 0);
+  const monthRolledOver =
+    now.getUTCFullYear() > lastReset.getUTCFullYear() ||
+    now.getUTCMonth() > lastReset.getUTCMonth();
+
+  const scansUsed = monthRolledOver ? 0 : Math.max(0, Number(profile.ai_scans_used || 0));
+  const scansRemaining = Math.max(0, FREE_MONTHLY_AI_SCANS - scansUsed);
+
+  return {
+    isPro,
+    proExpiresAt: exp,
+    scansUsed,
+    scansRemaining,
+    email: profile.email || '',
+  };
+}
+
+export async function fetchUserEntitlement(
+  userId: string,
+  forceRefresh = false
+): Promise<UserEntitlement> {
+  const cacheKey = `entitlement_${userId}`;
+  if (!forceRefresh) {
+    const cached = swrCache.get<UserEntitlement>(cacheKey);
+    if (cached) return cached;
   }
 
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.download = fileName;
-  anchor.href = url;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const { data } = await supabase
+    .from('profiles')
+    .select('ai_scans_used, last_scan_reset, pro_expires_at, email')
+    .eq('id', userId)
+    .maybeSingle();
 
-  if (downloadToast) showToast(downloadToast, 'success');
-  return 'downloaded';
+  const entitlement = computeUserEntitlement(data);
+  swrCache.set(cacheKey, entitlement);
+  return entitlement;
+}
+
+export function invalidateUserEntitlement(userId?: string | null): void {
+  if (userId) {
+    swrCache.invalidate(`entitlement_${userId}`);
+  } else {
+    swrCache.invalidate('entitlement_');
+  }
+}
+
+export function useUserEntitlement(userId: string | null | undefined) {
+  const cacheKey = userId ? `entitlement_${userId}` : null;
+  const [entitlement, setEntitlement] = useState<UserEntitlement>(() =>
+    cacheKey ? swrCache.get<UserEntitlement>(cacheKey) || DEFAULT_ENTITLEMENT : DEFAULT_ENTITLEMENT
+  );
+
+  const refresh = useCallback(async () => {
+    if (!userId) return;
+    const next = await fetchUserEntitlement(userId, true);
+    setEntitlement(next);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) {
+      setEntitlement(DEFAULT_ENTITLEMENT);
+      return;
+    }
+    let active = true;
+    fetchUserEntitlement(userId).then((next) => {
+      if (active) setEntitlement(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  return { ...entitlement, refresh };
 }

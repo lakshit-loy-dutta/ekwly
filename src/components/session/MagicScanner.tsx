@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from '../../lib/supabase';
 import { useSessionContext } from '../../lib/SessionContext';
 import { utils, showToast } from '../../lib/utils';
+import { invalidateUserEntitlement } from '../../lib/entitlements';
 import type { BillItem, TaxPreset } from '../../lib/types';
 import BrandLoader from '../ui/BrandLoader';
 import ProUpgradeSheet from '../ui/ProUpgradeSheet';
@@ -234,8 +235,7 @@ export default function MagicScanner({ onScanComplete }: Props) {
 
       // 2. Apply extracted sessionRules & detected Venue Name
       const rules = data.sessionRules || {};
-      const scRateRaw = Number(rules.serviceChargeRate ?? 0);
-      const normScRate = scRateRaw >= 0.5 ? scRateRaw / 100 : scRateRaw;
+      const normScRate = utils.normalizeScRate(rules.serviceChargeRate);
       const isScOn =
         rules.isScApplicable !== undefined ? Boolean(rules.isScApplicable) : normScRate > 0;
 
@@ -307,7 +307,7 @@ export default function MagicScanner({ onScanComplete }: Props) {
       if (mappedItems.length > 0) {
         await actions.addItemsBatchToDB(mappedItems);
       }
-
+      invalidateUserEntitlement(currentUserId);
       utils.haptic('heavy');
       const v = data.verification;
       if (v && v.printedGrandTotal !== null && !v.matchedPrintedTotal) {
