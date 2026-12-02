@@ -186,7 +186,7 @@ export default function Analytics({ user }: Props) {
   );
 
   return (
-    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-page pb-28">
+    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-transparent pb-28">
       <ProUpgradeSheet
         isOpen={showUpgradeSheet}
         onClose={() => setShowUpgradeSheet(false)}
@@ -239,11 +239,11 @@ export default function Analytics({ user }: Props) {
         </div>
         <div className="w-full h-2 bg-page rounded-full overflow-hidden border border-border">
           <div
-            className="h-full bg-primary transition-all duration-500"
+            className="h-full w-full bg-primary origin-left transition-transform duration-500 ease-out"
             style={{
-              width: entitlement.isPro
-                ? '100%'
-                : `${Math.min((entitlement.scansUsed / FREE_MONTHLY_AI_SCANS) * 100, 100)}%`,
+              transform: `scaleX(${
+                entitlement.isPro ? 1 : Math.min(entitlement.scansUsed / FREE_MONTHLY_AI_SCANS, 1)
+              })`,
             }}
           />
         </div>
@@ -346,10 +346,10 @@ export default function Analytics({ user }: Props) {
                   </div>
                   <div className="w-full h-2 bg-page rounded-full overflow-hidden">
                     <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${Math.max(pct, 4)}%` }}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: Math.max(pct, 4) / 100 }}
                       transition={{ duration: 0.45, delay: idx * 0.05 }}
-                      className={`h-full rounded-full ${row.color}`}
+                      className={`h-full w-full origin-left rounded-full ${row.color}`}
                     />
                   </div>
                 </div>
@@ -386,10 +386,10 @@ export default function Analytics({ user }: Props) {
                       </div>
                       <div className="w-full h-2 bg-page rounded-full overflow-hidden">
                         <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${pct}%` }}
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: pct / 100 }}
                           transition={{ duration: 0.45, delay: idx * 0.05 }}
-                          className="h-full bg-primary rounded-full"
+                          className="h-full w-full origin-left bg-primary rounded-full"
                         />
                       </div>
                     </div>
@@ -425,10 +425,10 @@ export default function Analytics({ user }: Props) {
                       </div>
                       <div className="w-full h-2 bg-page rounded-full overflow-hidden">
                         <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${pct}%` }}
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: pct / 100 }}
                           transition={{ duration: 0.45, delay: idx * 0.05 }}
-                          className="h-full bg-success rounded-full"
+                          className="h-full w-full origin-left bg-success rounded-full"
                         />
                       </div>
                     </div>

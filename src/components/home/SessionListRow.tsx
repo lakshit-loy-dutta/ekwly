@@ -17,16 +17,38 @@ interface Props {
 }
 
 const AVATAR_COLORS = [
-  'bg-blue-600',
-  'bg-emerald-600',
-  'bg-indigo-600',
-  'bg-amber-600',
-  'bg-rose-600',
+  'bg-blue-600/90',
+  'bg-emerald-600/90',
+  'bg-indigo-600/90',
+  'bg-amber-600/90',
+  'bg-rose-600/90',
 ];
 
 function getAvatarColor(title: string): string {
   const code = title.charCodeAt(0) || 0;
   return AVATAR_COLORS[code % AVATAR_COLORS.length];
+}
+
+function formatHumanDate(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  if (
+    d.getDate() === now.getDate() &&
+    d.getMonth() === now.getMonth() &&
+    d.getFullYear() === now.getFullYear()
+  ) {
+    return 'Today';
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (
+    d.getDate() === yesterday.getDate() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getFullYear() === yesterday.getFullYear()
+  ) {
+    return 'Yesterday';
+  }
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 export default function SessionListRow({
@@ -43,14 +65,15 @@ export default function SessionListRow({
   onOpen,
 }: Props) {
   const isLocked = session.status === 'locked';
-  const hasDistinctVenue = Boolean(
+  const secondaryLabel =
+    session.name &&
     session.venue_name &&
-    (!session.name || session.name.toLowerCase() !== session.venue_name.toLowerCase())
-  );
+    session.name.trim().toLowerCase() !== session.venue_name.trim().toLowerCase()
+      ? session.name.trim()
+      : null;
 
   return (
     <motion.div
-      layout="position"
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.97 }}
@@ -107,30 +130,30 @@ export default function SessionListRow({
             <div className="flex flex-col min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="font-semibold text-main text-sm truncate">{title}</span>
-                <span
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[0.65rem] font-semibold shrink-0 ${
-                    isLocked
-                      ? 'bg-emerald-500/15 text-emerald-500'
-                      : 'bg-amber-500/15 text-amber-500'
-                  }`}
-                >
-                  {isLocked ? <Lock size={9} /> : <FileEdit size={9} />}
-                  {isLocked ? 'Locked' : 'Draft'}
-                </span>
                 {!isRoomHost && (
                   <span className="px-1.5 py-0.5 rounded-md bg-primary/12 text-primary text-[0.65rem] font-semibold shrink-0">
                     Joined
                   </span>
                 )}
               </div>
-              <span className="text-xs text-muted tabular-nums truncate mt-0.5">
-                {hasDistinctVenue ? `${session.venue_name} · ` : ''}
-                {new Date(session.created_at).toLocaleDateString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                })}{' '}
-                · #{session.id.slice(0, 6).toUpperCase()}
-              </span>
+              <div className="flex items-center gap-1.5 text-xs text-muted truncate mt-0.5">
+                <span
+                  className={`inline-flex items-center gap-0.5 font-semibold shrink-0 ${
+                    isLocked ? 'text-emerald-500' : 'text-amber-500'
+                  }`}
+                >
+                  {isLocked ? <Lock size={10} /> : <FileEdit size={10} />}
+                  {isLocked ? 'Locked' : 'Draft'}
+                </span>
+                <span>·</span>
+                <span className="tabular-nums shrink-0">{formatHumanDate(session.created_at)}</span>
+                {secondaryLabel && (
+                  <>
+                    <span>·</span>
+                    <span className="truncate">{secondaryLabel}</span>
+                  </>
+                )}
+              </div>
             </div>
           </button>
 

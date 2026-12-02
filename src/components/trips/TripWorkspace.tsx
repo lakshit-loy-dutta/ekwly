@@ -131,7 +131,7 @@ export default function TripWorkspace({
   );
 
   return (
-    <div className="w-full flex flex-col flex-1 bg-page relative">
+    <div className="w-full flex flex-col flex-1 bg-transparent relative">
       <ConfirmSheet
         isOpen={showDeleteTripConfirm}
         onClose={() => setShowDeleteTripConfirm(false)}

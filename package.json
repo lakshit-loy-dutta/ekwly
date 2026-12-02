@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "ekwly": {
+    "minNativeBuild": 10000
+  },
   "engines": {
     "node": ">=22.12.0"
   },

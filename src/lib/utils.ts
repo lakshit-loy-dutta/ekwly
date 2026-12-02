@@ -393,7 +393,7 @@ export const showToast = (message: string, type: 'default' | 'error' | 'success'
   const fg = type === 'default' ? 'var(--text-main)' : '#FFFFFF';
   const border = type === 'default' ? '1px solid var(--border)' : 'none';
 
-  toast.style.cssText = `background: ${bg}; color: ${fg}; border: ${border}; padding: 13px 18px; border-radius: 14px; font-weight: 700; font-size: 0.85rem; box-shadow: 0 12px 28px rgba(0,0,0,0.28); text-align: center; opacity: 0; transform: translateY(16px); transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1); pointer-events: auto;`;
+  toast.style.cssText = `background: ${bg}; color: ${fg}; border: ${border}; padding: 13px 18px; border-radius: 14px; font-weight: 700; font-size: 0.85rem; box-shadow: 0 12px 28px rgba(0,0,0,0.28); text-align: center; opacity: 0; transform: translateY(16px); transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); pointer-events: auto;`;
   toast.textContent = message;
 
   container.appendChild(toast);

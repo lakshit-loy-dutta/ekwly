@@ -182,7 +182,7 @@ function ActiveSessionContent({
   const activePayers = members.filter((m) => (m.paid_amount || 0) > 0.01);
 
   return (
-    <div className="w-full flex flex-col flex-1 bg-page relative">
+    <div className="w-full flex flex-col flex-1 bg-transparent relative">
       <ConfirmSheet
         isOpen={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}

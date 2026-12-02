@@ -72,7 +72,26 @@ jobs:
           pnpm run build
           (cd ota-dist && zip -r -q ../dist/ota-bundle.zip .)
           SHA256=$(sha256sum dist/ota-bundle.zip | awk '{print $1}')
-          printf '{"version":"%s","target":"capacitor","sha256":"%s","bundleUrl":"https://lakshit-loy-dutta.github.io/ekwly/ota-bundle.zip","timestamp":%s}\n' "${{ github.sha }}" "$SHA256" "$(date +%s)" > dist/version.json
+          OTA_SHA256="$SHA256" node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const appVersion = String(pkg.version || "1.0.0");
+            const [ma = 1, mi = 0, pa = 0] = appVersion.replace(/[^0-9.]/g, "").split(".").map((n) => parseInt(n, 10) || 0);
+            const nativeBuild = Math.max(1, ma * 10000 + mi * 100 + pa);
+            const minNativeBuild = Number(pkg.ekwly?.minNativeBuild || nativeBuild);
+            const manifest = {
+              version: process.env.GITHUB_SHA,
+              appVersion,
+              target: "capacitor",
+              minNativeBuild,
+              latestNativeBuild: nativeBuild,
+              sha256: process.env.OTA_SHA256,
+              bundleUrl: "https://lakshit-loy-dutta.github.io/ekwly/ota-bundle.zip",
+              apkUrl: "https://github.com/lakshit-loy-dutta/ekwly/releases/latest/download/Ekwly.apk",
+              timestamp: Math.floor(Date.now() / 1000),
+            };
+            fs.writeFileSync("dist/version.json", JSON.stringify(manifest) + "\n");
+          '
           rm -rf ota-dist
 
       - name: Upload artifact

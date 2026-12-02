@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Check, Clock, Loader2, Users, X } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronUp, Loader2, MoonStar, Users, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { showToast, utils } from '../../lib/utils';
 import type { DatabaseSession, SavedSquad, TripGroupingMode } from '../../lib/types';
@@ -21,9 +21,7 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   userId: string | null;
-  savedSquads: SavedSquad[];
-  recentSessions: DatabaseSession[];
-  getSessionTitle: (session: DatabaseSession) => string;
+  defaultMode?: TripGroupingMode;
   onTripCreated: (tripId: string, pin: string) => void;
 }
 
@@ -31,44 +29,64 @@ export default function CreateTripSheet({
   isOpen,
   onClose,
   userId,
-  savedSquads,
-  recentSessions,
-  getSessionTitle,
+  defaultMode = 'continuous',
   onTripCreated,
 }: Props) {
   const [name, setName] = useState('');
-  const [groupingMode, setGroupingMode] = useState<TripGroupingMode>('by_day');
+  const [groupingMode, setGroupingMode] = useState<TripGroupingMode>(defaultMode);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [savedSquads, setSavedSquads] = useState<SavedSquad[]>([]);
   const [friends, setFriends] = useState<QuickFriend[]>([]);
   const [selectedFriends, setSelectedFriends] = useState<QuickFriend[]>([]);
   const [customGuests, setCustomGuests] = useState<string[]>([]);
   const [guestInput, setGuestInput] = useState('');
+  const [showLinkBills, setShowLinkBills] = useState(false);
+  const [unlinkedSessions, setUnlinkedSessions] = useState<DatabaseSession[]>([]);
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
   const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
+    setGroupingMode(defaultMode);
+    setShowLinkBills(false);
+    setSavedSquads(utils.getSavedSquads(userId));
+  }, [isOpen, defaultMode, userId]);
+
+  useEffect(() => {
     if (!isOpen || !userId) return;
     let active = true;
-    const loadFriends = async () => {
-      const { data: conns } = await supabase
-        .from('connections')
-        .select('user_id, friend_id')
-        .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
-      if (!active || !conns || conns.length === 0) return;
-      const ids = conns.map((c) => (c.user_id === userId ? c.friend_id : c.user_id));
-      const { data: profiles } = await supabase.rpc('get_related_profiles', { p_user_ids: ids });
-      if (active && profiles) {
-        setFriends(profiles as QuickFriend[]);
+    const loadData = async () => {
+      const [connsRes, sessionsRes] = await Promise.all([
+        supabase
+          .from('connections')
+          .select('user_id, friend_id')
+          .or(`user_id.eq.${userId},friend_id.eq.${userId}`),
+        supabase
+          .from('sessions')
+          .select('id, name, venue_name, host_id, status, created_at, trip_id')
+          .eq('host_id', userId)
+          .is('trip_id', null)
+          .order('created_at', { ascending: false })
+          .limit(12),
+      ]);
+      if (!active) return;
+      setUnlinkedSessions((sessionsRes.data || []) as DatabaseSession[]);
+
+      const conns = connsRes.data || [];
+      if (conns.length > 0) {
+        const ids = conns.map((c) => (c.user_id === userId ? c.friend_id : c.user_id));
+        const { data: profiles } = await supabase.rpc('get_related_profiles', { p_user_ids: ids });
+        if (active && profiles) {
+          setFriends(profiles as QuickFriend[]);
+        }
       }
     };
-    loadFriends();
+    loadData();
     return () => {
       active = false;
     };
   }, [isOpen, userId]);
-
-  const unlinkedSessions = recentSessions.filter((s) => !s.trip_id && s.host_id === userId);
 
   const applySquad = (squad: SavedSquad) => {
     utils.haptic('light');
@@ -95,11 +113,20 @@ export default function CreateTripSheet({
     }
   };
 
+  const getBillLabel = (s: DatabaseSession) =>
+    (s.venue_name || s.name || '').trim() ||
+    `${new Date(s.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} bill`;
+
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      showToast('Enter a name (e.g. Goa Oct 26 or Indiranagar crawl).', 'error');
+      showToast(
+        groupingMode === 'continuous'
+          ? 'Give this night out a name (e.g. Indiranagar crawl).'
+          : 'Give this trip a name (e.g. Goa weekend).',
+        'error'
+      );
       return;
     }
 
@@ -147,82 +174,83 @@ export default function CreateTripSheet({
       onClose();
       onTripCreated(tripId, pin);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not create trip.';
+      const msg = err instanceof Error ? err.message : 'Could not create workspace.';
       showToast(msg, 'error');
     } finally {
       setIsCreating(false);
     }
   };
 
-  return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title="New shared trip or outing">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-4">
-        {/* Grouping Mode Selector */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              utils.haptic('light');
-              setGroupingMode('by_day');
-            }}
-            className={`p-3 rounded-2xl border text-left flex flex-col gap-1 transition-colors ${
-              groupingMode === 'by_day'
-                ? 'bg-primary/10 border-primary/45 text-main'
-                : 'bg-page border-border text-muted hover:text-main'
-            }`}
-          >
-            <span className="text-xs font-bold flex items-center gap-1.5 text-main">
-              <Calendar size={14} className="text-primary" /> Multi-day trip
-            </span>
-            <span className="text-[0.7rem] text-muted leading-snug">
-              Grouped by day (Day 1, Day 2…). Great for vacations &amp; offsites.
-            </span>
-          </button>
+  const isNightOut = groupingMode === 'continuous';
 
+  return (
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title={isNightOut ? 'Start a night out' : 'Plan a trip'}
+    >
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-4">
+        {/* Plain-English Mode Cards */}
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => {
               utils.haptic('light');
               setGroupingMode('continuous');
             }}
-            className={`p-3 rounded-2xl border text-left flex flex-col gap-1 transition-colors ${
-              groupingMode === 'continuous'
-                ? 'bg-primary/10 border-primary/45 text-main'
-                : 'bg-page border-border text-muted hover:text-main'
+            className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1.5 transition-colors ${
+              isNightOut
+                ? 'bg-primary/14 border-primary/55 text-main'
+                : 'bg-page/70 border-border text-muted hover:text-main'
             }`}
           >
             <span className="text-xs font-bold flex items-center gap-1.5 text-main">
-              <Clock size={14} className="text-primary" /> Outing / crawl
+              <MoonStar size={14} className="text-primary" /> Night out
             </span>
-            <span className="text-[0.7rem] text-muted leading-snug">
-              Continuous Stop 1..N feed with no midnight split. Ideal for bar hops.
+            <span className="text-[0.72rem] text-muted leading-snug">
+              One running tab past midnight for bar hops, dinners &amp; concerts.
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              utils.haptic('light');
+              setGroupingMode('by_day');
+            }}
+            className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1.5 transition-colors ${
+              !isNightOut
+                ? 'bg-primary/14 border-primary/55 text-main'
+                : 'bg-page/70 border-border text-muted hover:text-main'
+            }`}
+          >
+            <span className="text-xs font-bold flex items-center gap-1.5 text-main">
+              <Calendar size={14} className="text-primary" /> Trip
+            </span>
+            <span className="text-[0.72rem] text-muted leading-snug">
+              Organized day by day for weekend getaways, road trips &amp; vacations.
             </span>
           </button>
         </div>
 
         <div className="flex flex-col gap-1.5">
           <label className="text-xs font-semibold text-muted">
-            {groupingMode === 'continuous' ? 'Outing name' : 'Trip name'}
+            {isNightOut ? 'What are we calling tonight?' : 'Where are you headed?'}
           </label>
           <input
             type="text"
-            autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={
-              groupingMode === 'continuous'
-                ? 'e.g. Indiranagar bar hop, Friday crawl'
-                : 'e.g. Goa Oct 26, Coorg weekend'
-            }
+            placeholder={isNightOut ? 'e.g. Saturday in Indiranagar' : 'e.g. Goa weekend'}
             className="w-full h-11 bg-page border border-border rounded-xl px-3.5 text-sm font-medium"
             required
           />
         </div>
 
-        {groupingMode === 'by_day' && (
+        {!isNightOut && (
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-muted">Start date (optional)</label>
+              <label className="text-xs font-semibold text-muted">Starts (optional)</label>
               <input
                 type="date"
                 value={startDate}
@@ -231,7 +259,7 @@ export default function CreateTripSheet({
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-muted">End date (optional)</label>
+              <label className="text-xs font-semibold text-muted">Ends (optional)</label>
               <input
                 type="date"
                 value={endDate}
@@ -242,10 +270,10 @@ export default function CreateTripSheet({
           </div>
         )}
 
-        {/* Crew Pre-Population */}
+        {/* Who's Coming */}
         <div className="flex flex-col gap-2">
           <span className="text-xs font-semibold text-muted flex items-center gap-1.5">
-            <Users size={12} className="text-primary" /> Crew (you&apos;re added automatically)
+            <Users size={12} className="text-primary" /> Who&apos;s coming?
           </span>
 
           {savedSquads.length > 0 && (
@@ -255,7 +283,7 @@ export default function CreateTripSheet({
                   key={sq.id}
                   type="button"
                   onClick={() => applySquad(sq)}
-                  className="shrink-0 h-8 px-2.5 rounded-lg bg-primary/10 text-primary border border-primary/25 text-xs font-semibold"
+                  className="shrink-0 h-8 px-2.5 rounded-lg bg-primary/12 text-primary border border-primary/30 text-xs font-semibold"
                 >
                   + {sq.name} ({sq.members.length})
                 </button>
@@ -263,32 +291,33 @@ export default function CreateTripSheet({
             </div>
           )}
 
-          {friends.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {friends.map((f) => {
-                const isSel = selectedFriends.some((sf) => sf.id === f.id);
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => {
-                      utils.haptic('light');
-                      setSelectedFriends((prev) =>
-                        isSel ? prev.filter((sf) => sf.id !== f.id) : [...prev, f]
-                      );
-                    }}
-                    className={`h-8 px-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1 transition-colors ${
-                      isSel
-                        ? 'bg-primary text-white border-primary'
-                        : 'bg-page text-main border-border hover:border-primary/40'
-                    }`}
-                  >
-                    {isSel && <Check size={12} />} {f.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="flex flex-wrap gap-1.5">
+            <span className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-emerald-500/12 text-emerald-500 border border-emerald-500/30 inline-flex items-center gap-1">
+              <Check size={12} /> You
+            </span>
+            {friends.map((f) => {
+              const isSel = selectedFriends.some((sf) => sf.id === f.id);
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    utils.haptic('light');
+                    setSelectedFriends((prev) =>
+                      isSel ? prev.filter((sf) => sf.id !== f.id) : [...prev, f]
+                    );
+                  }}
+                  className={`h-8 px-2.5 rounded-xl text-xs font-semibold border flex items-center gap-1 transition-colors ${
+                    isSel
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-page text-main border-border hover:border-primary/40'
+                  }`}
+                >
+                  {isSel && <Check size={12} />} {f.name}
+                </button>
+              );
+            })}
+          </div>
 
           <div className="flex gap-2">
             <input
@@ -301,13 +330,13 @@ export default function CreateTripSheet({
                   addGuest();
                 }
               }}
-              placeholder="Add non-app guest name..."
+              placeholder="Add someone by name..."
               className="flex-1 h-10 bg-page border border-border rounded-xl px-3 text-xs font-medium"
             />
             <button
               type="button"
               onClick={addGuest}
-              className="h-10 px-3 bg-page hover:bg-subtle text-primary border border-border rounded-xl text-xs font-semibold shrink-0"
+              className="h-10 px-3.5 bg-page hover:bg-subtle text-primary border border-border rounded-xl text-xs font-semibold shrink-0"
             >
               Add
             </button>
@@ -335,45 +364,62 @@ export default function CreateTripSheet({
           )}
         </div>
 
-        {/* Optional: Link Existing Standalone Bills */}
+        {/* Collapsible Link Existing Bills Disclosure */}
         {unlinkedSessions.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-semibold text-muted">
-              Include existing bills (optional · {selectedSessionIds.length})
-            </label>
-            <div className="bg-page border border-border rounded-2xl divide-y divide-border max-h-40 overflow-y-auto">
-              {unlinkedSessions.slice(0, 10).map((s) => {
-                const isSel = selectedSessionIds.includes(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedSessionIds((prev) =>
-                        isSel ? prev.filter((id) => id !== s.id) : [...prev, s.id]
-                      )
-                    }
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 text-left hover:bg-subtle/50"
-                  >
-                    <div className="flex flex-col min-w-0 pr-2">
-                      <span className="font-semibold text-xs text-main truncate">
-                        {getSessionTitle(s)}
-                      </span>
-                      <span className="text-[0.68rem] text-muted truncate">
-                        {new Date(s.created_at).toLocaleDateString()} · {s.status}
-                      </span>
-                    </div>
-                    <div
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                        isSel ? 'bg-primary border-primary text-white' : 'border-border'
-                      }`}
+          <div className="border-t border-border/70 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowLinkBills(!showLinkBills)}
+              className="w-full flex items-center justify-between py-1.5 text-xs font-semibold text-muted hover:text-main"
+            >
+              <span>
+                Link existing bills
+                {selectedSessionIds.length > 0 ? ` (${selectedSessionIds.length} selected)` : ''}
+              </span>
+              {showLinkBills ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </button>
+
+            {showLinkBills && (
+              <div className="mt-2 bg-page border border-border rounded-2xl divide-y divide-border max-h-44 overflow-y-auto">
+                {unlinkedSessions.map((s) => {
+                  const isSel = selectedSessionIds.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedSessionIds((prev) =>
+                          isSel ? prev.filter((id) => id !== s.id) : [...prev, s.id]
+                        )
+                      }
+                      className="w-full flex items-center justify-between px-3.5 py-2.5 text-left hover:bg-subtle/50"
                     >
-                      {isSel && <Check size={12} />}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                      <div className="flex flex-col min-w-0 pr-2">
+                        <span className="font-semibold text-xs text-main truncate">
+                          {getBillLabel(s)}
+                        </span>
+                        <span className="text-[0.68rem] text-muted truncate">
+                          {new Date(s.created_at).toLocaleDateString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                          })}{' '}
+                          · {s.status === 'locked' ? 'Locked' : 'Draft'}
+                        </span>
+                      </div>
+                      <div
+                        className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                          isSel
+                            ? 'bg-primary border-primary text-white'
+                            : 'border-muted/50 bg-surface'
+                        }`}
+                      >
+                        {isSel && <Check size={12} />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -383,7 +429,7 @@ export default function CreateTripSheet({
           className="w-full h-11 mt-1 bg-primary hover:bg-primary-hover text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
         >
           {isCreating && <Loader2 size={15} className="animate-spin" />}
-          Create {groupingMode === 'continuous' ? 'outing' : 'trip'}
+          {isNightOut ? 'Start night out' : 'Create trip'}
         </button>
       </form>
     </BottomSheet>

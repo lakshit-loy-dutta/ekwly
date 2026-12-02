@@ -13,7 +13,7 @@ interface Props {
 }
 
 export default function SessionContextBar({ savedSquads, onApplySquad, onOpenRoster }: Props) {
-  const { isHost, members, sessionRules, currentUserId, actions, liveCalculation } =
+  const { isHost, items, members, sessionRules, currentUserId, actions, liveCalculation } =
     useSessionContext();
 
   const [localVenue, setLocalVenue] = useState<string>(sessionRules.venueName);
@@ -228,7 +228,19 @@ export default function SessionContextBar({ savedSquads, onApplySquad, onOpenRos
             </button>
           )}
         </div>
-
+        {isHost && items.length > 0 && members.length <= 1 && (
+          <button
+            type="button"
+            onClick={() => {
+              utils.haptic('light');
+              onOpenRoster();
+            }}
+            className="w-full text-left px-3 py-2 rounded-xl bg-primary/10 border border-primary/25 text-xs font-medium text-primary flex items-center justify-between gap-2 hover:bg-primary/15 transition-colors"
+          >
+            <span>Add friends or pick a squad to start tapping dishes</span>
+            <Plus size={14} className="shrink-0" />
+          </button>
+        )}
         {isHost && members.length <= 1 && savedSquads.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5 border-t border-border/60">
             <span className="text-xs text-muted shrink-0 pr-0.5">Squads:</span>

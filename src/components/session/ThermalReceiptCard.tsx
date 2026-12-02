@@ -171,29 +171,31 @@ export default function ThermalReceiptCard({
         <div className="flex flex-col gap-1.5 font-mono text-xs">
           <div className="flex items-center justify-between gap-2 pb-1.5">
             <span className="text-xs font-sans font-semibold text-muted">Taxes &amp; charges</span>
-            <div className="flex items-center gap-1.5 font-sans">
-              <button
-                type="button"
-                onClick={() => onOpenRuleSheet('taxes')}
-                className="px-2 py-1 rounded-lg bg-page border border-border text-[0.7rem] font-semibold text-main hover:border-primary/40"
-              >
-                Taxes ({taxPresets.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenRuleSheet('sc')}
-                className="px-2 py-1 rounded-lg bg-page border border-border text-[0.7rem] font-semibold text-main hover:border-primary/40"
-              >
-                S.C. {sessionRules.isScApplicable && scPercent > 0 ? `${scPercent}%` : 'Off'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenRuleSheet('discount')}
-                className="px-2 py-1 rounded-lg bg-page border border-border text-[0.7rem] font-semibold text-main hover:border-primary/40"
-              >
-                Offers
-              </button>
-            </div>
+            {isHost && (
+              <div className="flex items-center gap-1.5 font-sans">
+                <button
+                  type="button"
+                  onClick={() => onOpenRuleSheet('taxes')}
+                  className="px-2 py-1 rounded-lg bg-page border border-border text-[0.7rem] font-semibold text-main hover:border-primary/40"
+                >
+                  Taxes ({taxPresets.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenRuleSheet('sc')}
+                  className="px-2 py-1 rounded-lg bg-page border border-border text-[0.7rem] font-semibold text-main hover:border-primary/40"
+                >
+                  S.C. {sessionRules.isScApplicable && scPercent > 0 ? `${scPercent}%` : 'Off'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenRuleSheet('discount')}
+                  className="px-2 py-1 rounded-lg bg-page border border-border text-[0.7rem] font-semibold text-main hover:border-primary/40"
+                >
+                  Offers
+                </button>
+              </div>
+            )}
           </div>
 
           {(gs.itemDiscountAmount > 0 || gs.preTaxDiscountAmount > 0) && (
@@ -208,10 +210,11 @@ export default function ThermalReceiptCard({
           {gs.itemDiscountAmount > 0 && (
             <button
               type="button"
+              disabled={!isHost}
               onClick={() => onOpenRuleSheet('discount')}
-              className="flex justify-between py-1 text-emerald-500 w-full text-left hover:opacity-80"
+              className="flex justify-between py-1 text-emerald-500 w-full text-left hover:opacity-80 disabled:pointer-events-none"
             >
-              <span className="underline decoration-dotted">Item discounts</span>
+              <span className={isHost ? 'underline decoration-dotted' : ''}>Item discounts</span>
               <span className="font-semibold tabular-nums">
                 - {utils.formatMoney(gs.itemDiscountAmount)}
               </span>
@@ -221,10 +224,11 @@ export default function ThermalReceiptCard({
           {gs.preTaxDiscountAmount > 0 && (
             <button
               type="button"
+              disabled={!isHost}
               onClick={() => onOpenRuleSheet('discount')}
-              className="flex justify-between py-1 text-emerald-500 w-full text-left hover:opacity-80"
+              className="flex justify-between py-1 text-emerald-500 w-full text-left hover:opacity-80 disabled:pointer-events-none"
             >
-              <span className="underline decoration-dotted">Pre-tax discount</span>
+              <span className={isHost ? 'underline decoration-dotted' : ''}>Pre-tax discount</span>
               <span className="font-semibold tabular-nums">
                 - {utils.formatMoney(gs.preTaxDiscountAmount)}
               </span>
@@ -243,16 +247,19 @@ export default function ThermalReceiptCard({
               <button
                 key={taxName}
                 type="button"
+                disabled={!isHost}
                 onClick={() => onOpenRuleSheet('taxes')}
-                className="flex justify-between py-1 w-full text-left hover:opacity-80"
+                className="flex justify-between py-1 w-full text-left hover:opacity-80 disabled:pointer-events-none"
               >
-                <span className="text-muted underline decoration-dotted">{taxName}</span>
+                <span className={`text-muted ${isHost ? 'underline decoration-dotted' : ''}`}>
+                  {taxName}
+                </span>
                 <span className="font-semibold text-main tabular-nums">
                   {utils.formatMoney(amount)}
                 </span>
               </button>
             ))
-          ) : (
+          ) : isHost ? (
             <button
               type="button"
               onClick={() => onOpenRuleSheet('taxes')}
@@ -265,14 +272,15 @@ export default function ThermalReceiptCard({
                 Edit <ChevronRight size={12} />
               </span>
             </button>
-          )}
+          ) : null}
 
           <button
             type="button"
+            disabled={!isHost}
             onClick={() => onOpenRuleSheet('sc')}
-            className="flex justify-between py-1 w-full text-left hover:opacity-80"
+            className="flex justify-between py-1 w-full text-left hover:opacity-80 disabled:pointer-events-none"
           >
-            <span className="text-muted underline decoration-dotted">
+            <span className={`text-muted ${isHost ? 'underline decoration-dotted' : ''}`}>
               Service charge ({sessionRules.isScApplicable ? `${scPercent}%` : 'Off'})
             </span>
             <span className="font-semibold text-main tabular-nums">
@@ -290,10 +298,11 @@ export default function ThermalReceiptCard({
               </div>
               <button
                 type="button"
+                disabled={!isHost}
                 onClick={() => onOpenRuleSheet('discount')}
-                className="flex justify-between py-1 text-emerald-500 w-full text-left hover:opacity-80"
+                className="flex justify-between py-1 text-emerald-500 w-full text-left hover:opacity-80 disabled:pointer-events-none"
               >
-                <span className="underline decoration-dotted">Post-tax coupon</span>
+                <span className={isHost ? 'underline decoration-dotted' : ''}>Post-tax coupon</span>
                 <span className="font-semibold tabular-nums">
                   - {utils.formatMoney(gs.postTaxDiscountAmount)}
                 </span>

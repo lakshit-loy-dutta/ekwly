@@ -55,7 +55,7 @@ export default function BottomSheet({ isOpen, onClose, title, children }: Props)
             exit={{ opacity: 0 }}
             onClick={onClose}
             aria-hidden="true"
-            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs"
+            className="fixed inset-0 z-50 bg-black/62"
           />
           <motion.div
             ref={dialogRef}
@@ -71,7 +71,7 @@ export default function BottomSheet({ isOpen, onClose, title, children }: Props)
               damping: 32,
               stiffness: 360,
             }}
-            className="fixed bottom-0 left-0 right-0 z-50 mx-auto max-w-2xl flex flex-col max-h-[90dvh] bg-surface rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.28)] border-t border-border outline-none"
+            className="fixed bottom-0 left-0 right-0 z-50 mx-auto max-w-2xl flex flex-col max-h-[90dvh] glass-panel rounded-t-3xl shadow-[0_-12px_36px_rgba(0,0,0,0.38)] outline-none gpu-layer"
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
               <h3 id={titleId} className="text-base font-bold text-main tracking-tight">

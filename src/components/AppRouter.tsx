@@ -7,7 +7,7 @@ import QRCode from 'react-qr-code';
 import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
 import { showToast, utils } from '../lib/utils';
-import type { SavedSquad } from '../lib/types';
+import type { SavedSquad, TripGroupingMode } from '../lib/types';
 import { exportTripBentoCard, exportTripToPDF } from '../lib/tripExports';
 import Auth from './Auth';
 import BottomSheet from './ui/BottomSheet';
@@ -17,6 +17,7 @@ import BrandLoader, { BrandWordmark } from './ui/BrandLoader';
 import SpotlightTour from './ui/SpotlightTour';
 import ProUpgradeSheet from './ui/ProUpgradeSheet';
 import UserAvatar from './ui/UserAvatar';
+import CreateTripSheet from './home/CreateTripSheet';
 import {
   ChevronLeft,
   Sun,
@@ -29,6 +30,9 @@ import {
   UserCheck,
   WifiOff,
   HelpCircle,
+  Receipt,
+  MoonStar,
+  Calendar,
 } from 'lucide-react';
 
 const Home = lazy(() => import('./Home'));
@@ -60,6 +64,10 @@ export default function AppRouter() {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [showProSheet, setShowProSheet] = useState(false);
+  const [showQuickCreate, setShowQuickCreate] = useState(false);
+  const [showCreateTripSheet, setShowCreateTripSheet] = useState(false);
+  const [createTripDefaultMode, setCreateTripDefaultMode] =
+    useState<TripGroupingMode>('continuous');
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -70,8 +78,22 @@ export default function AppRouter() {
   viewRef.current = currentView;
   const userRef = useRef<User | null>(user);
   userRef.current = user;
-  const modalsRef = useRef({ isProfileOpen, showInviteModal, showTour, showProSheet });
-  modalsRef.current = { isProfileOpen, showInviteModal, showTour, showProSheet };
+  const modalsRef = useRef({
+    isProfileOpen,
+    showInviteModal,
+    showTour,
+    showProSheet,
+    showQuickCreate,
+    showCreateTripSheet,
+  });
+  modalsRef.current = {
+    isProfileOpen,
+    showInviteModal,
+    showTour,
+    showProSheet,
+    showQuickCreate,
+    showCreateTripSheet,
+  };
 
   // Synchronizes concurrent getSession() and onAuthStateChange() calls so isAuthChecking
   // never flips to false before the initial routing promise resolves.
@@ -245,6 +267,14 @@ export default function AppRouter() {
     });
 
     const handlePopState = (e: PopStateEvent) => {
+      if (modalsRef.current.showQuickCreate) {
+        setShowQuickCreate(false);
+        return;
+      }
+      if (modalsRef.current.showCreateTripSheet) {
+        setShowCreateTripSheet(false);
+        return;
+      }
       if (modalsRef.current.isProfileOpen) {
         setIsProfileOpen(false);
         return;
@@ -276,7 +306,11 @@ export default function AppRouter() {
     let urlOpenHandle: { remove: () => Promise<void> } | null = null;
     if (Capacitor.isNativePlatform()) {
       CapApp.addListener('backButton', () => {
-        if (modalsRef.current.isProfileOpen) {
+        if (modalsRef.current.showQuickCreate) {
+          setShowQuickCreate(false);
+        } else if (modalsRef.current.showCreateTripSheet) {
+          setShowCreateTripSheet(false);
+        } else if (modalsRef.current.isProfileOpen) {
           setIsProfileOpen(false);
         } else if (modalsRef.current.showInviteModal) {
           setShowInviteModal(false);
@@ -550,7 +584,8 @@ export default function AppRouter() {
   return (
     <MotionConfig reducedMotion="user">
       <PwaUpdater />
-      <div className="w-full max-w-2xl mx-auto bg-page relative md:shadow-stripe md:border-x md:border-border min-h-screen md:min-h-[calc(100vh-64px)] flex flex-col no-scrollbar">
+      <div className="ambient-mesh" aria-hidden="true" />
+      <div className="w-full max-w-2xl mx-auto bg-transparent relative z-10 md:shadow-stripe md:border-x md:border-border min-h-screen md:min-h-[calc(100vh-64px)] flex flex-col no-scrollbar">
         <SpotlightTour
           isOpen={showTour}
           onClose={() => setShowTour(false)}
@@ -563,6 +598,16 @@ export default function AppRouter() {
           userId={user?.id}
           userEmail={user?.email}
           userName={user?.user_metadata?.full_name}
+        />
+        <CreateTripSheet
+          isOpen={showCreateTripSheet}
+          onClose={() => setShowCreateTripSheet(false)}
+          userId={user?.id || null}
+          defaultMode={createTripDefaultMode}
+          onTripCreated={(tripId, pin) => {
+            swrCache.invalidate('home_');
+            handleOpenTrip(tripId, pin);
+          }}
         />
 
         {/* UNIFIED STICKY GLASSMORPHIC HEADER (With Top Safe-Area Boundary & Seamless Session Subnav Slot) */}
@@ -610,21 +655,6 @@ export default function AppRouter() {
                   >
                     <WifiOff size={12} /> Offline
                   </span>
-                )}
-
-                {currentView === 'home' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      utils.haptic('light');
-                      setShowTour(true);
-                    }}
-                    className="px-2.5 py-1.5 rounded-full glass-pill text-primary text-xs font-bold flex items-center gap-1 hover:bg-primary/15 transition-colors"
-                    title="Open App Guide & Tutorial"
-                  >
-                    <HelpCircle size={14} />
-                    <span className="hidden xs:inline">Guide</span>
-                  </button>
                 )}
 
                 {(currentView === 'session' || currentView === 'trip') && (
@@ -688,6 +718,75 @@ export default function AppRouter() {
             <div id="ekwly-header-subnav" className="w-full empty:hidden" />
           </header>
         )}
+
+        {/* UNIFIED 3-WAY QUICK CREATE SHEET (+ Dock Button) */}
+        <BottomSheet
+          isOpen={showQuickCreate}
+          onClose={() => setShowQuickCreate(false)}
+          title="Start something new"
+        >
+          <div className="flex flex-col gap-2.5 pb-2">
+            <button
+              type="button"
+              onClick={() => {
+                utils.haptic('medium');
+                setShowQuickCreate(false);
+                void handleInstantCreateSession();
+              }}
+              className="w-full p-4 rounded-2xl bg-page/80 hover:bg-subtle border border-border hover:border-primary/45 text-left flex items-center gap-3.5 transition-colors active:scale-[0.98]"
+            >
+              <div className="w-11 h-11 rounded-xl bg-primary/14 text-primary flex items-center justify-center shrink-0">
+                <Receipt size={20} />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="font-semibold text-sm text-main">Split a bill</span>
+                <span className="text-xs text-muted">
+                  Scan a paper bill or add items for one table
+                </span>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                utils.haptic('medium');
+                setShowQuickCreate(false);
+                setCreateTripDefaultMode('continuous');
+                setShowCreateTripSheet(true);
+              }}
+              className="w-full p-4 rounded-2xl bg-page/80 hover:bg-subtle border border-border hover:border-primary/45 text-left flex items-center gap-3.5 transition-colors active:scale-[0.98]"
+            >
+              <div className="w-11 h-11 rounded-xl bg-primary/14 text-primary flex items-center justify-center shrink-0">
+                <MoonStar size={20} />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="font-semibold text-sm text-main">Start a night out</span>
+                <span className="text-xs text-muted">
+                  One running tab past midnight for bar hops &amp; dinners
+                </span>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                utils.haptic('medium');
+                setShowQuickCreate(false);
+                setCreateTripDefaultMode('by_day');
+                setShowCreateTripSheet(true);
+              }}
+              className="w-full p-4 rounded-2xl bg-page/80 hover:bg-subtle border border-border hover:border-primary/45 text-left flex items-center gap-3.5 transition-colors active:scale-[0.98]"
+            >
+              <div className="w-11 h-11 rounded-xl bg-primary/14 text-primary flex items-center justify-center shrink-0">
+                <Calendar size={20} />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="font-semibold text-sm text-main">Plan a trip</span>
+                <span className="text-xs text-muted">
+                  Day-by-day shared ledger for getaways &amp; vacations
+                </span>
+              </div>
+            </button>
+          </div>
+        </BottomSheet>
 
         {/* INVITE QR SHEET */}
         <BottomSheet
@@ -873,6 +972,10 @@ export default function AppRouter() {
                     onOpenLobby={handleOpenLobby}
                     onJoinSession={handleJoinSession}
                     onOpenTrip={handleOpenTrip}
+                    onOpenCreateTrip={(mode = 'continuous') => {
+                      setCreateTripDefaultMode(mode);
+                      setShowCreateTripSheet(true);
+                    }}
                     onLaunchSquadSession={handleLaunchSquadSession}
                     onViewLedger={() => navigateTo('ledger')}
                     onOpenProPlans={() => setShowProSheet(true)}
@@ -973,8 +1076,8 @@ export default function AppRouter() {
                     tripId={activeTripId}
                     onExit={handleLeaveTrip}
                     onOpenSession={(sid) => handleJoinSession(sid, '', activeTripId)}
-                    onCreateVenueBillInTrip={(tid, tripName) =>
-                      handleInstantCreateSession(`${tripName} — Stop`, undefined, tid)
+                    onCreateVenueBillInTrip={(tid) =>
+                      handleInstantCreateSession(null, undefined, tid)
                     }
                     onExportTripBento={(trip, analytics, upiMap, qrRefs) =>
                       exportTripBentoCard({ trip, analytics, upiMap, qrRefs, mode: 'share' })
@@ -1012,7 +1115,7 @@ export default function AppRouter() {
           <BottomDock
             activeTab={currentView as DockTab}
             onSelectTab={handleSelectDockTab}
-            onNewSession={() => handleInstantCreateSession()}
+            onNewSession={() => setShowQuickCreate(true)}
           />
         )}
       </div>

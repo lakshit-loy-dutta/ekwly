@@ -1,8 +1,19 @@
+import fs from 'node:fs';
 import { defineConfig } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 import sitemap from '@astrojs/sitemap';
 import react from '@astrojs/react';
 import AstroPWA from '@vite-pwa/astro';
+
+const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const appVersion = String(pkg.version || '1.0.0');
+const [vMajor = 1, vMinor = 0, vPatch = 0] = appVersion
+  .replace(/[^0-9.]/g, '')
+  .split('.')
+  .map((n) => parseInt(n, 10) || 0);
+const appNativeBuild = Number(
+  process.env.EKWLY_VERSION_CODE || Math.max(1, vMajor * 10000 + vMinor * 100 + vPatch)
+);
 
 const isCapacitor = process.env.CAPACITOR_BUILD === 'true';
 const basePath = isCapacitor ? '/' : '/ekwly';
@@ -12,7 +23,6 @@ const appBuildSha = process.env.GITHUB_SHA || process.env.APP_BUILD_SHA || 'dev'
 /**
  * When building for Capacitor (CAPACITOR_BUILD=true), AstroPWA is omitted so zero Service Worker
  * or Workbox files ship inside native WebViews (preventing cache conflicts with @capgo/capacitor-updater).
- * This tiny Vite plugin stubs the two virtual PWA imports so index.astro and PwaUpdater.tsx compile cleanly.
  */
 function capacitorPwaStubPlugin() {
   const virtualIds = {
@@ -42,6 +52,8 @@ export default defineConfig({
   vite: {
     define: {
       __APP_BUILD_SHA__: JSON.stringify(appBuildSha),
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __APP_NATIVE_BUILD__: JSON.stringify(appNativeBuild),
     },
     plugins: [tailwindcss(), ...(isCapacitor ? [capacitorPwaStubPlugin()] : [])],
     build: {

@@ -72,19 +72,43 @@ interface RawExtractedReceipt {
   items?: RawExtractedItem[];
 }
 
+type FaultSource = 'ai_provider' | 'receipt_image' | 'auth' | 'quota' | 'app_server';
+
+interface ProviderAttempt {
+  provider: 'Google Gemini' | 'OpenRouter';
+  model: string;
+  status: number;
+  reason: string;
+}
+
 class UpstreamAiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  faultSource: FaultSource;
+  errorCode: string;
+  attempts: ProviderAttempt[];
+
+  constructor(
+    message: string,
+    status: number,
+    options?: {
+      faultSource?: FaultSource;
+      errorCode?: string;
+      attempts?: ProviderAttempt[];
+    }
+  ) {
     super(message);
     this.status = status;
+    this.faultSource = options?.faultSource ?? 'ai_provider';
+    this.errorCode = options?.errorCode ?? 'AI_ERROR';
+    this.attempts = options?.attempts ?? [];
   }
 }
 
 const MODEL_FALLBACK_CHAIN = [
-  { model: 'gemini-3.5-flash-lite', thinkingLevel: 'MEDIUM', timeoutMs: 35_000 },
-  { model: 'gemini-3.1-flash-lite', thinkingLevel: 'MEDIUM', timeoutMs: 30_000 },
-  { model: 'gemini-4-hydrogen', thinkingLevel: 'LOW', timeoutMs: 22_000 },
-  { model: 'gemini-3.8-flash', thinkingLevel: 'LOW', timeoutMs: 20_000 },
+  { model: 'gemini-3.5-flash-lite', thinkingLevel: 'LOW', timeoutMs: 22_000 },
+  { model: 'gemini-3.1-flash-lite', thinkingLevel: 'LOW', timeoutMs: 18_000 },
+  { model: 'gemini-4-hydrogen', thinkingLevel: 'LOW', timeoutMs: 15_000 },
+  { model: 'gemini-3.8-flash', thinkingLevel: 'LOW', timeoutMs: 15_000 },
 ] as const;
 
 const RECEIPT_RESPONSE_SCHEMA = {
@@ -354,7 +378,6 @@ function reconcileTaxSubsetWithPrintedLines(params: {
     return false;
   }
 
-  // If SC is taxed independently under taxedPreset, subtract that fixed SC tax first
   const scTaxId = rules.scTaxPresetId || 'inherit';
   let fixedScTax = 0;
   if (scTaxId === taxedPreset.id) {
@@ -663,7 +686,6 @@ function reconcileAndVerifyReceipt(params: {
   }
 
   const delta = printedGrand > 0 ? round2(computedGrand - printedGrand) : 0;
-
   return {
     normalized: {
       reasoning: raw.reasoning,
@@ -771,7 +793,8 @@ async function callSingleGeminiModel(params: {
   if (!textPart?.text) {
     throw new UpstreamAiError(
       'Could not read text from this receipt photo. Try a clearer shot.',
-      422
+      422,
+      { faultSource: 'receipt_image', errorCode: 'UNREADABLE_RECEIPT' }
     );
   }
 
@@ -783,29 +806,197 @@ async function callSingleGeminiModel(params: {
   }
 
   if (!Array.isArray(parsed.items) || parsed.items.length === 0) {
-    throw new UpstreamAiError('No line items detected on this receipt.', 422);
+    throw new UpstreamAiError('No line items detected on this receipt.', 422, {
+      faultSource: 'receipt_image',
+      errorCode: 'NO_ITEMS_FOUND',
+    });
   }
 
   return { ok: true, parsed, modelUsed: params.model };
 }
 
+function extractJsonObject(rawText: string): string {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    return cleaned.slice(firstBrace, lastBrace + 1);
+  }
+  return cleaned;
+}
+
+async function callOpenRouterFreeVision(params: {
+  openRouterApiKey: string;
+  model: string;
+  mimeType: string;
+  imageBase64: string;
+  prompt: string;
+  timeoutMs?: number;
+}): Promise<
+  | { ok: true; parsed: RawExtractedReceipt; modelUsed: string }
+  | { ok: false; retryable: boolean; status: number; detail: string }
+> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 24_000);
+  let response: Response;
+
+  const jsonContractNote = `${params.prompt}
+
+RETURN STRICT RAW JSON ONLY (no markdown fences, no commentary) matching this shape:
+{
+  "reasoning": "short note",
+  "venueName": "string",
+  "printedSummary": {
+    "subTotal": 0,
+    "serviceChargeAmount": 0,
+    "serviceChargeRatePct": 0,
+    "taxLines": [{ "name": "CGST", "ratePct": 2.5, "amount": 0 }],
+    "discountAmount": 0,
+    "roundOff": 0,
+    "grandTotal": 0
+  },
+  "sessionRules": {
+    "isScApplicable": false,
+    "serviceChargeRate": 0,
+    "scTaxPresetId": "inherit",
+    "discountType": "none",
+    "discountValue": "",
+    "discountMode": "pre-tax",
+    "postTaxDiscountType": "none",
+    "postTaxDiscountValue": ""
+  },
+  "newTaxPresets": [{ "tempId": "gst_5", "name": "Food GST", "rate": 5, "split": true }],
+  "items": [{ "name": "Dish", "qty": 1, "price": 100, "taxCategory": "food_gst", "taxRatePct": 5, "isGstSplit": true, "taxPresetId": "gst_5", "applySC": true, "applyDiscount": true, "discountType": "none", "discountValue": 0 }]
+}`;
+
+  try {
+    response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${params.openRouterApiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://lakshit-loy-dutta.github.io/ekwly/',
+        'X-Title': 'Ekwly Receipt Scanner',
+      },
+      body: JSON.stringify({
+        model: params.model,
+        temperature: 0.1,
+        max_tokens: 4096,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'image_url',
+                image_url: { url: `data:${params.mimeType};base64,${params.imageBase64}` },
+              },
+              { type: 'text', text: jsonContractNote },
+            ],
+          },
+        ],
+      }),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return { ok: false, retryable: true, status: 504, detail: 'OpenRouter timeout' };
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!response.ok) {
+    const errDetail = await response.text();
+    console.error(
+      `OpenRouter upstream error (${params.model}, HTTP ${response.status}):`,
+      errDetail
+    );
+    const retryable = [429, 500, 502, 503, 504].includes(response.status);
+    return { ok: false, retryable, status: response.status, detail: errDetail };
+  }
+
+  const data = await response.json();
+  const rawContent = data?.choices?.[0]?.message?.content;
+  const textContent =
+    typeof rawContent === 'string'
+      ? rawContent
+      : Array.isArray(rawContent)
+        ? rawContent
+            .map((part: { text?: string }) => (typeof part?.text === 'string' ? part.text : ''))
+            .join('\n')
+        : '';
+
+  if (!textContent.trim()) {
+    return { ok: false, retryable: true, status: 502, detail: 'Empty OpenRouter output' };
+  }
+
+  let parsed: RawExtractedReceipt;
+  try {
+    parsed = JSON.parse(extractJsonObject(textContent)) as RawExtractedReceipt;
+  } catch {
+    return { ok: false, retryable: true, status: 502, detail: 'Malformed JSON from OpenRouter' };
+  }
+
+  if (!Array.isArray(parsed.items) || parsed.items.length === 0) {
+    return { ok: false, retryable: true, status: 422, detail: 'No line items from OpenRouter' };
+  }
+
+  const resolvedModel =
+    typeof data?.model === 'string' ? `openrouter:${data.model}` : `openrouter:${params.model}`;
+  return { ok: true, parsed, modelUsed: resolvedModel };
+}
+
+function summarizeAttemptReason(status: number, detail: string): string {
+  if (status === 503) return 'Cloud servers busy (HTTP 503)';
+  if (status === 429) return 'Free-tier rate limit reached (HTTP 429)';
+  if (status === 504) return 'AI server timed out (HTTP 504)';
+  if (status === 502) {
+    return detail === 'Malformed JSON output' ? 'Invalid JSON output' : 'Gateway error (HTTP 502)';
+  }
+  if (status === 422) return 'Could not read items from photo';
+  return `HTTP ${status}`;
+}
+
+function friendlyModelName(model: string): string {
+  if (model === 'openrouter/free') return 'Backup Vision AI';
+  return model.replace(/^gemini-/, 'Gemini ');
+}
+
 async function callGeminiWithFallback(params: {
   geminiApiKey: string;
+  openRouterApiKey?: string;
+  openRouterModel?: string;
   mimeType: string;
   imageBase64: string;
   prompt: string;
   preferredModel?: string;
+  onProgress?: (label: string, detail?: string) => void;
 }) {
-  const startIdx = params.preferredModel
-    ? Math.max(
-        0,
-        MODEL_FALLBACK_CHAIN.findIndex((m) => m.model === params.preferredModel)
-      )
-    : 0;
-  const chain = MODEL_FALLBACK_CHAIN.slice(startIdx);
+  const preferredIsOpenRouter = Boolean(params.preferredModel?.startsWith('openrouter:'));
+  const startIdx =
+    params.preferredModel && !preferredIsOpenRouter
+      ? Math.max(
+          0,
+          MODEL_FALLBACK_CHAIN.findIndex((m) => m.model === params.preferredModel)
+        )
+      : 0;
+  const chain = preferredIsOpenRouter ? [] : MODEL_FALLBACK_CHAIN.slice(startIdx);
   let lastStatus = 503;
+  const attempts: ProviderAttempt[] = [];
 
-  for (const spec of chain) {
+  for (let i = 0; i < chain.length; i++) {
+    const spec = chain[i];
+    params.onProgress?.(
+      i === 0
+        ? 'Reading receipt with Google Gemini...'
+        : `Switching to ${friendlyModelName(spec.model)}...`,
+      i === 0 ? friendlyModelName(spec.model) : `Previous model returned HTTP ${lastStatus}`
+    );
     const res = await callSingleGeminiModel({
       geminiApiKey: params.geminiApiKey,
       model: spec.model,
@@ -819,24 +1010,70 @@ async function callGeminiWithFallback(params: {
       return { parsed: res.parsed, modelUsed: res.modelUsed };
     }
     lastStatus = res.status;
+    attempts.push({
+      provider: 'Google Gemini',
+      model: spec.model,
+      status: res.status,
+      reason: summarizeAttemptReason(res.status, res.detail),
+    });
     if (!res.retryable) {
       throw new UpstreamAiError(
-        `AI scanner rejected the request (HTTP ${res.status}).`,
-        res.status >= 400 && res.status < 500 ? 502 : 503
+        `Google Gemini rejected the request (HTTP ${res.status}).`,
+        res.status >= 400 && res.status < 500 ? 502 : 503,
+        { faultSource: 'ai_provider', errorCode: `GEMINI_HTTP_${res.status}`, attempts }
       );
     }
     console.warn(`Falling back from ${spec.model} after HTTP ${res.status}...`);
   }
 
+  // Cross-provider ₹0 failsafe via OpenRouter free vision router (2 attempts since openrouter/free rotates models)
+  if (params.openRouterApiKey) {
+    const orModel = params.openRouterModel || 'openrouter/free';
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      params.onProgress?.(
+        attempt === 1
+          ? 'Google Gemini is busy — trying backup AI...'
+          : 'Retrying backup AI provider...',
+        `OpenRouter free vision (${attempt}/2)`
+      );
+      console.warn(
+        `Trying OpenRouter free vision fallback (attempt ${attempt}, model ${orModel})...`
+      );
+      const orRes = await callOpenRouterFreeVision({
+        openRouterApiKey: params.openRouterApiKey,
+        model: orModel,
+        mimeType: params.mimeType,
+        imageBase64: params.imageBase64,
+        prompt: params.prompt,
+      });
+      if (orRes.ok) {
+        return { parsed: orRes.parsed, modelUsed: orRes.modelUsed };
+      }
+      lastStatus = orRes.status;
+      attempts.push({
+        provider: 'OpenRouter',
+        model: orModel,
+        status: orRes.status,
+        reason: summarizeAttemptReason(orRes.status, orRes.detail),
+      });
+      if (!orRes.retryable) break;
+    }
+  } else {
+    console.warn('OPENROUTER_API_KEY not configured; skipping cross-provider free fallback.');
+  }
+
   if (lastStatus === 429) {
     throw new UpstreamAiError(
-      'AI scanner is rate-limited right now. Please try again in a minute.',
-      503
+      'External AI cloud servers hit their free-tier rate limit. Please wait a minute and retry.',
+      503,
+      { faultSource: 'ai_provider', errorCode: 'AI_RATE_LIMITED', attempts }
     );
   }
+  const code = lastStatus === 504 ? 'AI_TIMEOUT' : 'AI_OVERLOADED';
   throw new UpstreamAiError(
-    'AI scanner is temporarily overloaded across all models. Please try again shortly.',
-    503
+    'External AI vision servers (Google Gemini / OpenRouter) are experiencing high demand right now.',
+    503,
+    { faultSource: 'ai_provider', errorCode: code, attempts }
   );
 }
 
@@ -852,18 +1089,35 @@ Deno.serve(async (req) => {
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const geminiApiKey = Deno.env.get('GEMINI_API_KEY') ?? '';
+  const openRouterApiKey = Deno.env.get('OPENROUTER_API_KEY') ?? '';
+  const openRouterModel = Deno.env.get('OPENROUTER_FREE_MODEL') ?? 'openrouter/free';
 
   if (!supabaseUrl || !supabaseAnonKey || !serviceRoleKey || !geminiApiKey) {
-    return jsonResponse({ error: 'Server configuration incomplete.' }, 500);
+    return jsonResponse(
+      {
+        error: 'Server configuration incomplete.',
+        faultSource: 'app_server',
+        errorCode: 'CONFIG_MISSING',
+      },
+      500
+    );
   }
 
   let quotaConsumedForUserId: string | null = null;
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
 
   try {
+    // 1. Authenticate & block anonymous callers
     const authHeader = req.headers.get('Authorization');
     if (!authHeader?.startsWith('Bearer ')) {
-      return jsonResponse({ error: 'UNAUTHORIZED: Sign in to use Magic Scan.' }, 401);
+      return jsonResponse(
+        {
+          error: 'Sign in with Google or Email to use AI Magic Scan.',
+          faultSource: 'auth',
+          errorCode: 'UNAUTHORIZED',
+        },
+        401
+      );
     }
     const token = authHeader.slice('Bearer '.length).trim();
     const supabaseUserClient = createClient(supabaseUrl, supabaseAnonKey, {
@@ -874,30 +1128,60 @@ Deno.serve(async (req) => {
       error: userError,
     } = await supabaseUserClient.auth.getUser(token);
     if (userError || !user) {
-      return jsonResponse({ error: 'UNAUTHORIZED: Invalid or expired session.' }, 401);
+      return jsonResponse(
+        {
+          error: 'Your login session expired. Sign in again to scan.',
+          faultSource: 'auth',
+          errorCode: 'SESSION_EXPIRED',
+        },
+        401
+      );
     }
     if (user.is_anonymous) {
       return jsonResponse(
-        { error: 'ANON_NOT_ALLOWED: Link a Google or Email account to use AI Magic Scan.' },
+        {
+          error: 'Link a Google or Email account to use AI Magic Scan.',
+          faultSource: 'auth',
+          errorCode: 'ANON_NOT_ALLOWED',
+        },
         403
       );
     }
 
+    // 2. Validate payload & sanitize context
     const body = (await req.json()) as Record<string, unknown>;
+    const wantsStream = body.stream === true;
     const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
     const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim() : 'image/jpeg';
-
     if (!imageBase64) {
-      return jsonResponse({ error: 'No receipt image provided.' }, 400);
+      return jsonResponse(
+        {
+          error: 'No receipt image was received.',
+          faultSource: 'receipt_image',
+          errorCode: 'NO_IMAGE',
+        },
+        400
+      );
     }
     if (imageBase64.length > MAX_BASE64_LENGTH) {
       return jsonResponse(
-        { error: 'Receipt image is too large. Please retake closer to the bill.' },
+        {
+          error: 'Receipt image is too large. Move closer to the bill and retake.',
+          faultSource: 'receipt_image',
+          errorCode: 'IMAGE_TOO_LARGE',
+        },
         413
       );
     }
     if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-      return jsonResponse({ error: 'Unsupported image format. Use JPEG, PNG, or WebP.' }, 400);
+      return jsonResponse(
+        {
+          error: 'Unsupported image format. Use JPEG, PNG, or WebP.',
+          faultSource: 'receipt_image',
+          errorCode: 'BAD_MIME',
+        },
+        400
+      );
     }
 
     const existingTaxes = sanitizeExistingTaxes(body.currentTaxes);
@@ -922,6 +1206,7 @@ Deno.serve(async (req) => {
       }
     }
 
+    // 3. Atomic row-locked quota consumption
     const { data: quotaRows, error: quotaError } = await supabaseAdmin.rpc(
       'consume_ai_scan_quota',
       {
@@ -931,15 +1216,31 @@ Deno.serve(async (req) => {
     );
     if (quotaError) {
       console.error('Quota RPC error:', quotaError);
-      return jsonResponse({ error: 'Could not verify scan quota.' }, 500);
+      return jsonResponse(
+        {
+          error: 'Could not verify your scan quota right now.',
+          faultSource: 'app_server',
+          errorCode: 'QUOTA_RPC_ERROR',
+        },
+        500
+      );
     }
     const quota = Array.isArray(quotaRows) ? quotaRows[0] : quotaRows;
     if (!quota?.allowed) {
-      return jsonResponse({ error: 'RATE_LIMIT_REACHED' }, 402);
+      return jsonResponse(
+        {
+          error: 'RATE_LIMIT_REACHED',
+          faultSource: 'quota',
+          errorCode: 'RATE_LIMIT_REACHED',
+        },
+        402
+      );
     }
     quotaConsumedForUserId = user.id;
 
-    const baseSystemPrompt = `You are a forensic Indian restaurant, pub, and retail receipt OCR & POS tax accountant. Extract every line item, tax bracket, service charge rule, discount, venue name, and bottom-of-bill printed summary into the JSON schema.
+    const runPipeline = async (emitStatus: (label: string, detail?: string) => void) => {
+      // 4. Pass 1: Vision Extraction with Automatic Model Fallback
+      const baseSystemPrompt = `You are a forensic Indian restaurant, pub, and retail receipt OCR & POS tax accountant. Extract every line item, tax bracket, service charge rule, discount, venue name, and bottom-of-bill printed summary into the JSON schema.
 EXISTING SESSION TAX PRESETS:
 ${JSON.stringify(existingTaxes)}
 ${
@@ -974,89 +1275,162 @@ CRITICAL INDIAN POS EXTRACTION & TAX RULES:
    - Post-Tax coupon/app discount -> set sessionRules 'postTaxDiscountType' and 'postTaxDiscountValue'.
 6. PRINTED SUMMARY ANCHORS: Populate 'printedSummary' with the exact printed SubTotal, Service Charge amount, every printed Tax line + amount, Discount amount, Round-Off, and final Grand Total from the bottom of the bill.`;
 
-    const startedAt = Date.now();
-    const pass1 = await callGeminiWithFallback({
-      geminiApiKey,
-      mimeType,
-      imageBase64,
-      prompt: baseSystemPrompt,
-    });
-    let extracted = pass1.parsed;
-    let modelUsed = pass1.modelUsed;
-
-    if (!matchedVenue && extracted.venueName && extracted.venueName.length >= 2) {
-      const { data: venueRows } = await supabaseAdmin.rpc('search_venues', {
-        search_term: extracted.venueName,
+      const startedAt = Date.now();
+      const pass1 = await callGeminiWithFallback({
+        geminiApiKey,
+        openRouterApiKey,
+        openRouterModel,
+        mimeType,
+        imageBase64,
+        prompt: baseSystemPrompt,
+        onProgress: emitStatus,
       });
-      if (
-        Array.isArray(venueRows) &&
-        venueRows.length > 0 &&
-        Number(venueRows[0].similarity || 0) >= 0.5
-      ) {
-        matchedVenue = venueRows[0] as MatchedVenueRecord;
+      let extracted = pass1.parsed;
+      let modelUsed = pass1.modelUsed;
+
+      emitStatus(
+        'Verifying GST/VAT, service charge & Grand Total...',
+        `${extracted.items?.length || 0} items found`
+      );
+
+      // 5. Post-OCR venue DB lookup
+      if (!matchedVenue && extracted.venueName && extracted.venueName.length >= 2) {
+        const { data: venueRows } = await supabaseAdmin.rpc('search_venues', {
+          search_term: extracted.venueName,
+        });
+        if (
+          Array.isArray(venueRows) &&
+          venueRows.length > 0 &&
+          Number(venueRows[0].similarity || 0) >= 0.5
+        ) {
+          matchedVenue = venueRows[0] as MatchedVenueRecord;
+        }
       }
-    }
 
-    let reconciled = reconcileAndVerifyReceipt({
-      raw: extracted,
-      existingTaxes,
-      matchedVenue,
-    });
+      // 6. Deterministic math verification, tax-subset solver & round-off preservation
+      let reconciled = reconcileAndVerifyReceipt({
+        raw: extracted,
+        existingTaxes,
+        matchedVenue,
+      });
 
-    if (
-      Date.now() - startedAt < 24_000 &&
-      reconciled.verification.printedGrandTotal !== null &&
-      !reconciled.verification.matchedPrintedTotal
-    ) {
-      const correctionPrompt = `${baseSystemPrompt}
+      // 7. Targeted Pass 2 self-correction (reuses healthy model, respects wall-clock budget)
+      if (
+        Date.now() - startedAt < 24_000 &&
+        reconciled.verification.printedGrandTotal !== null &&
+        !reconciled.verification.matchedPrintedTotal
+      ) {
+        emitStatus(
+          'Double-checking bill math against printed total...',
+          `Diff ₹${Math.abs(reconciled.verification.delta).toFixed(2)}`
+        );
+        const correctionPrompt = `${baseSystemPrompt}
 SELF-CORRECTION AUDIT ALERT (PREVIOUS PASS MISMATCH):
 - Printed Grand Total on receipt: ₹${reconciled.verification.printedGrandTotal}
 - Your previous extraction computed: ₹${reconciled.verification.computedGrandTotal} (Difference: ₹${reconciled.verification.delta})
 - Previous items extracted: ${JSON.stringify(extracted.items)}
 - Previous sessionRules: ${JSON.stringify(extracted.sessionRules)}
 Re-examine the image carefully to find the exact cause of the ₹${Math.abs(reconciled.verification.delta)} difference and fix items, tax brackets, or sessionRules so computed Grand Total matches ₹${reconciled.verification.printedGrandTotal} within ₹1.`;
-      try {
-        const pass2 = await callGeminiWithFallback({
-          geminiApiKey,
-          mimeType,
-          imageBase64,
-          prompt: correctionPrompt,
-          preferredModel: modelUsed,
-        });
-        const reVerified = reconcileAndVerifyReceipt({
-          raw: pass2.parsed,
-          existingTaxes,
-          matchedVenue,
-        });
-        if (Math.abs(reVerified.verification.delta) <= Math.abs(reconciled.verification.delta)) {
-          extracted = pass2.parsed;
-          modelUsed = pass2.modelUsed;
-          reconciled = reVerified;
+        try {
+          const pass2 = await callGeminiWithFallback({
+            geminiApiKey,
+            openRouterApiKey,
+            openRouterModel,
+            mimeType,
+            imageBase64,
+            prompt: correctionPrompt,
+            preferredModel: modelUsed,
+          });
+          const reVerified = reconcileAndVerifyReceipt({
+            raw: pass2.parsed,
+            existingTaxes,
+            matchedVenue,
+          });
+          if (Math.abs(reVerified.verification.delta) <= Math.abs(reconciled.verification.delta)) {
+            extracted = pass2.parsed;
+            modelUsed = pass2.modelUsed;
+            reconciled = reVerified;
+          }
+        } catch {
+          // Keep Pass 1 result if Pass 2 fails transiently
         }
-      } catch {
-        // Keep Pass 1 result if Pass 2 fails transiently
       }
-    }
 
-    quotaConsumedForUserId = null;
-    return jsonResponse(
-      {
+      quotaConsumedForUserId = null;
+      return {
         ...reconciled.normalized,
         modelUsed,
         matchedVenue: matchedVenue ? { id: matchedVenue.id, name: matchedVenue.name } : null,
         verification: reconciled.verification,
-      },
-      200
-    );
+      };
+    };
+
+    if (wantsStream) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (event: Record<string, unknown>) => {
+            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+          };
+          try {
+            const result = await runPipeline((label, detail) =>
+              send({ type: 'status', label, detail })
+            );
+            send({ type: 'result', data: result });
+          } catch (error) {
+            if (quotaConsumedForUserId) {
+              await supabaseAdmin.rpc('refund_ai_scan_quota', {
+                p_user_id: quotaConsumedForUserId,
+              });
+              quotaConsumedForUserId = null;
+            }
+            const isAiErr = error instanceof UpstreamAiError;
+            send({
+              type: 'error',
+              status: isAiErr ? error.status : 500,
+              error:
+                error instanceof Error
+                  ? error.message
+                  : 'Failed to process receipt. Please try again.',
+              faultSource: isAiErr ? error.faultSource : 'app_server',
+              errorCode: isAiErr ? error.errorCode : 'UNEXPECTED_ERROR',
+              attempts: isAiErr ? error.attempts : [],
+            });
+          } finally {
+            controller.close();
+          }
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/x-ndjson',
+          'Cache-Control': 'no-cache',
+        },
+      });
+    }
+
+    const result = await runPipeline(() => {});
+    return jsonResponse(result, 200);
   } catch (error) {
     if (quotaConsumedForUserId) {
       await supabaseAdmin.rpc('refund_ai_scan_quota', {
         p_user_id: quotaConsumedForUserId,
       });
     }
+    const isAiErr = error instanceof UpstreamAiError;
     const errMessage =
       error instanceof Error ? error.message : 'Failed to process receipt. Please try again.';
-    const status = error instanceof UpstreamAiError ? error.status : 500;
-    return jsonResponse({ error: errMessage }, status);
+    const status = isAiErr ? error.status : 500;
+    return jsonResponse(
+      {
+        error: errMessage,
+        faultSource: isAiErr ? error.faultSource : 'app_server',
+        errorCode: isAiErr ? error.errorCode : 'UNEXPECTED_ERROR',
+        attempts: isAiErr ? error.attempts : [],
+      },
+      status
+    );
   }
 });

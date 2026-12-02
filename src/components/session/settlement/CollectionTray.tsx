@@ -169,8 +169,8 @@ export default function CollectionTray(props: Props) {
 
         <div className="w-full bg-black/25 h-2 rounded-full overflow-hidden">
           <div
-            className="bg-success h-full transition-all duration-500 ease-out"
-            style={{ width: `${progress}%` }}
+            className="bg-success h-full w-full origin-left transition-transform duration-500 ease-out"
+            style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress / 100))})` }}
           />
         </div>
       </div>

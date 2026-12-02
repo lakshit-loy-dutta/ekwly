@@ -119,7 +119,7 @@ export default function TripTimelineTab({
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-main tracking-tight truncate">{trip.name}</h2>
             <p className="text-xs text-muted mt-0.5 tabular-nums">
-              {isContinuous ? 'Continuous outing (midnight-safe)' : 'Multi-day trip'} ·{' '}
+              {isContinuous ? 'Night out · one running tab' : 'Trip · grouped by day'} ·{' '}
               {analytics.stops.length} {analytics.stops.length === 1 ? 'stop' : 'stops'}
               {analytics.draftCount > 0 ? ` · ${analytics.draftCount} draft` : ''}
             </p>
@@ -136,11 +136,11 @@ export default function TripTimelineTab({
             >
               {isContinuous ? (
                 <>
-                  <Calendar size={13} className="text-primary" /> Group by day
+                  <Calendar size={13} className="text-primary" /> Switch to Trip
                 </>
               ) : (
                 <>
-                  <Clock size={13} className="text-primary" /> Continuous
+                  <Clock size={13} className="text-primary" /> Night out mode
                 </>
               )}
             </button>

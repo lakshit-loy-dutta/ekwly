@@ -264,7 +264,7 @@ export default function Ledger({ user }: Props) {
       : '';
 
   return (
-    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-page pb-28">
+    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-transparent pb-28">
       <div className="hidden" aria-hidden="true">
         {myUpiId &&
           netted.netOwedToMe.map((entry) => {

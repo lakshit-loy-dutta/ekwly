@@ -201,6 +201,10 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
             setShowScannerDrawer(false);
             entitlement.refresh();
           }}
+          onOpenManualAdd={() => {
+            setShowScannerDrawer(false);
+            handleOpenNewItem();
+          }}
         />
       </BottomSheet>
 

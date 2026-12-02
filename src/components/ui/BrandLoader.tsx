@@ -186,11 +186,11 @@ export default function BrandLoader({
             width="40.63"
             height="13.90"
             rx="6.00"
-            fill="#0080FF"
+            fill={normalizedMode === 'success' ? '#10B981' : '#0080FF'}
             style={{ transformBox: 'fill-box', originX: 0, originY: 0.5 }}
             animate={
               normalizedMode === 'success'
-                ? { x: 0, scaleX: 1, opacity: 1, fill: '#10B981' }
+                ? { x: 0, scaleX: [0.6, 1.06, 1], opacity: 1 }
                 : normalizedMode === 'equalizer'
                   ? {
                       x: [0, 5, -1.5, 0],
@@ -233,11 +233,11 @@ export default function BrandLoader({
             width="40.63"
             height="13.90"
             rx="6.00"
-            fill="#38BDF8"
+            fill={normalizedMode === 'success' ? '#10B981' : '#38BDF8'}
             style={{ transformBox: 'fill-box', originX: 0, originY: 0.5 }}
             animate={
               normalizedMode === 'success'
-                ? { x: 0, scaleX: 1, opacity: 1, fill: '#10B981' }
+                ? { x: 0, scaleX: [0.6, 1.06, 1], opacity: 1 }
                 : normalizedMode === 'equalizer'
                   ? {
                       x: [0, -2, 6, 0],
@@ -289,11 +289,7 @@ export default function BrandLoader({
         </svg>
       </div>
 
-      {label && (
-        <span className="text-xs font-bold uppercase tracking-widest text-muted animate-pulse">
-          {label}
-        </span>
-      )}
+      {label && <span className="text-xs font-semibold text-muted tracking-tight">{label}</span>}
     </div>
   );
 }
