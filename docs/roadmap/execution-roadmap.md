@@ -52,33 +52,26 @@
 - [x] **Stage 7C–7D:** Default RPC grant lockdown, frosted Balance Hero, `Auth.tsx` mini-receipt hero, 4-mode `BrandLoader` + `SuccessPulse`, spring `ToggleSwitch`, directional view transitions.
 - [x] **Stage 7E:** Deployed `20261203000001_stage7e_social_and_insights.sql` — user-chosen `@username` handles, two-way friend requests, privacy-locked lookup, optional non-friend table request prompt, elevated protruding `+` dock button with live request badge, Option B Dashboard + Circle Activity preview + header Join button, `Hangouts` & `Vacations` all-day terminology, greyed-out Phone card, and Free + Pro Insights suite.
 
-## Stage 7F — Security, SQL Optimization, Cloud Squads & Edge Functions (COMPLETE)
+## Stage 7F–7H — Pre-Launch Hardening, DRY Modularity & 120Hz Polish (COMPLETE)
 
-- [x] Deployed `20261203000002_stage7f_security_realtime_and_squads.sql`: rotatable `profiles.invite_token` + token-verified `connect_via_invite_qr(p_friend_id, p_token)`; revoked trip-table `GRANT ALL`; dropped legacy `sessions.pin`, `get_personal_category_audit()`, and `search_public_profiles()`; enabled `REPLICA IDENTITY FULL` on `sessions` & `connections`; added `pin_attempt_logs` brute-force rate limiting; added atomic `toggle_item_claim()` RPC (`FOR UPDATE`); optimized `get_personal_insights()` (Model B S.C. tax, case-insensitive venues, hash-joined CTEs); consolidated `get_social_graph()`; created RLS-protected `public.saved_squads`.
-- [x] Hardened and typed `create-razorpay-order`, `razorpay-webhook` (`order.notes` precedence + Razorpay API order fallback), and `scan-receipt` (45s wall-clock cap, `req.signal` abort propagation, CORS allowlist).
-- [x] Generated `src/lib/database.types.ts` directly from live schema.
+- [x] **Stage 7F:** Deployed `20261203000002_stage7f_security_realtime_and_squads.sql` (`invite_token`, trip grant revokes, PIN brute-force rate limiting, atomic `toggle_item_claim`, optimized CTE `get_personal_insights`, single-RPC `get_social_graph`, RLS `saved_squads`), hardened all 3 Edge Functions, and generated `src/lib/database.types.ts`.
+- [x] **Stage 7G:** Centralized `storage.ts`, `cacheKeys.ts`, `validators.ts`, `groupMeta.ts`, `insightsExport.ts`, `ledgerActions.ts`, `squads.ts`, `qrCanvas.ts`, RPC-capable `offlineQueue.ts`, dead CSS/config cleanup, and 35 passing Vitest tests.
+- [x] **Stage 7H:** Atomic multiplayer claims, auto-escalating Realtime, decomposed `AppRouter.tsx` + `src/components/router/*` + `<ErrorBoundary>`, shared `MemberHandlePicker`, cloud-synced `SavedSquads`, `<=3` live blur layers on Home, memoized `ReceiptItemRow`, lazy QR exports, stale-request guards, and SHA-256 OTA verification.
 
-## Stage 7G — Core Modularity, DRY Lib Architecture & Unit Tests (COMPLETE)
+## Stage 8 — Copy/Legal Sync, Desktop Split-Screen & Release Automation (COMPLETE — READY FOR `v1.0.0`)
 
-- [x] Centralized `storage.ts` (typed keys + CSPRNG ID/PIN generators), `cacheKeys.ts` (fixing `insights_v2_` invalidation), `validators.ts`, `groupMeta.ts`, `insightsExport.ts`, `ledgerActions.ts`, `squads.ts`, and lazy `qrCanvas.ts`.
-- [x] Upgraded `offlineQueue.ts` to support `RPC` tasks (`enqueueRpc`), deleted dead `.toggle-switch` CSS & legacy `.eslint.cjs` config reference, and expanded Vitest coverage to 35 passing tests across 7 suites.
+- [x] **Stage 8A — Legal, Copy Sync, Viral Loop & Contextual Vacation Pass (`AUD-39`):**
+  - Disclosed OpenRouter zero-retention ephemeral OCR in `privacy.astro`; migrated `delete-account.astro` to `LegalLayout.astro`; synced `terms.astro`, `refunds.astro`, `README.md`, `SpotlightTour.tsx`, `ProUpgradeSheet.tsx`, `JoinRoomSheet.tsx`, `TripsSection.tsx`, `Auth.tsx`, `MagicScanner.tsx`, `TripTimelineTab.tsx`, and `TripWorkspace.tsx`.
+  - Added Ekwly install URL to Bento Receipt & WhatsApp nudge exports (`bentoReceipt.ts`) and contextual ₹49 7-Day Vacation Pass prompt inside Vacations when `0/3` scans remain.
+- [x] **Stage 8B — Desktop Split-Screen, `useTrip` Parity, Store Flag & Signed APK Releases (`AUD-09`, `AUD-10`):**
+  - Added responsive 2-column desktop/tablet split-screen workbench (`max-w-5xl lg:grid-cols-12`) for `ReceiptWorkbench` & `TripWorkspace`.
+  - Upgraded `useTrip.ts` to full Realtime parity with `useSessionSync.ts` (auto-escalation on linked crew adds, `trips` `DELETE` exit listener, channel recovery, stale-request guard, CSPRNG IDs, `invalidateCache.afterFinancialChange()`).
+  - Wired `VITE_NATIVE_STORE_BUILD` build-time distribution flag (`astro.config.mjs`, `src/env.d.ts`, `src/lib/razorpay.ts`, `package.json` `build:aab`, `build-native.yml`).
+  - Automated signed `Ekwly.apk` publishing to GitHub Releases on `v*` tags in `.github/workflows/build-native.yml`.
 
-## Stage 7H — Multiplayer Sync, Router Decomposition & 120Hz UI Polish (COMPLETE)
+## Launch Operational Checklist (Final Go-Live)
 
-- [x] Upgraded `useSessionSync.ts`, `useSessionMutations.ts`, `ReceiptItemRow.tsx`, `ThermalReceiptCard.tsx`, and `ActiveSession.tsx` (atomic `toggleItemClaimInDB`, auto-escalating Realtime, `sessions` `DELETE` & channel recovery, `React.memo` rows, `hostId === currentUserId`).
-- [x] Decomposed `AppRouter.tsx` into `src/components/router/*` + root `<ErrorBoundary>`, wired live incoming friend-request Realtime badge, cross-device onboarding (`!profile.username`), offline room creation `enqueueRpc`, token-protected Friend QR invites, and removed dead `Lobby.tsx`.
-- [x] Extracted shared `MemberHandlePicker` for `TableRosterSheet` and `TripCrewSheet`; migrated `SavedSquads` to cloud `public.saved_squads`; capped `Home.tsx` at <=3 live blur layers; switched `CollectionTray`, `Ledger`, and `TripLedgerTab` to lazy QR generation; added stale-request cancellation guards, unified `pb-32` clearance, and wired SHA-256 checksum verification in `PwaUpdater.tsx`.
-
----
-
-## Stage 8 — Copy/Legal Sync, Desktop Split-Screen & Release Automation (IN PROGRESS — GO-LIVE)
-
-- [ ] **Stage 8A — Legal, Copy Sync, Viral Loop & Contextual Vacation Pass (`AUD-39`):**
-  - Disclose OpenRouter zero-retention ephemeral OCR in `privacy.astro`; migrate `delete-account.astro` to `LegalLayout.astro`; sync `terms.astro`, `refunds.astro`, `README.md`, `SpotlightTour.tsx`, `ProUpgradeSheet.tsx`, `JoinRoomSheet.tsx`, `TripsSection.tsx`, `Auth.tsx`, `MagicScanner.tsx`, `TripTimelineTab.tsx`, and `TripWorkspace.tsx`.
-  - Add Ekwly install URL to Bento Receipt & WhatsApp nudge exports (`bentoReceipt.ts`) and contextual ₹49 7-Day Vacation Pass prompt inside Vacations when `0/3` free scans remain.
-- [ ] **Stage 8B — Desktop Split-Screen, `useTrip` Parity, Store Flag & Signed APK Releases (`AUD-09`, `AUD-10`):**
-  - Responsive 2-column desktop/tablet split-screen workbench (`max-w-6xl lg:grid-cols-12`) for Receipt & Group Workspaces.
-  - Verify/align `useTrip.ts` Realtime auto-escalation & `trips` `DELETE` handling with `useSessionSync.ts`.
-  - Automate signed `Ekwly.apk` publishing to GitHub Releases on `v*` tags in `.github/workflows/build-native.yml`.
-  - Add `VITE_NATIVE_STORE_BUILD` build-time distribution flag (`src/env.d.ts`, `src/lib/razorpay.ts`) so direct-APK installs allow Razorpay UPI checkout while Play Store / App Store builds gate native purchases until Play Billing / StoreKit 2 is enabled.
-  - Complete final physical Android & iOS hardware QA and switch AI keys to Pay-As-You-Go once Pro revenue begins.
+- [ ] Run 6-point physical Android (120Hz) & iOS smoke test on signed `Ekwly.apk` (`AUD-10`).
+- [ ] Add `ANDROID_KEYSTORE_BASE64`, `EKWLY_KEYSTORE_PASS`, and `EKWLY_KEY_ALIAS` to GitHub Repository Secrets.
+- [ ] Push `main` (deploys Web PWA + SHA-256 `ota-bundle.zip`) and push `v1.0.0` tag (publishes signed `Ekwly.apk` Release).
+- [ ] Switch Gemini / OpenRouter keys to Pay-As-You-Go once Pro revenue begins.

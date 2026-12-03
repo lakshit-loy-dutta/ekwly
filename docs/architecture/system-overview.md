@@ -1,18 +1,18 @@
 # Ekwly — System Architecture Overview
 
-> **Status:** Post-Stage 7H Verified State (December 3, 2026) — Executing Stage 8 Go-Live Polish & Release Automation
+> **Status:** `v1.0.0` Release Candidate (December 3, 2026 — Stage 8 Complete)
 > **App ID:** `com.ekwly.app` (`v1.0.0`, `versionCode: 10000`)
-> **Core Constraint:** ₹0 Hosting & Operational Cost Architecture + Locked 120Hz Frame-Rate Budget + Cross-Platform Parity (PWA, Android, iOS)
+> **Core Constraint:** ₹0 Hosting & Operational Cost Architecture + Locked 120Hz Frame-Rate Budget + Cross-Platform Parity (Web PWA, Desktop Split-Screen, Android, iOS)
 
 ---
 
 ## 1. Purpose & Core Capabilities
 
-Ekwly is a cross-platform (Web PWA, Android, iOS) collaborative dining bill-splitting, Indian POS multi-bracket tax routing, shared **Hangout & Vacation** ledger, private `@username` dining circle, and UPI settlement application.
+Ekwly is a cross-platform (Web PWA, Desktop, Android, iOS) collaborative dining bill-splitting, Indian POS multi-bracket tax routing, shared **Hangout & Vacation** ledger, private `@username` dining circle, and UPI settlement application.
 
 - **Solo-Host First & Live Multiplayer:** Supports single-device "Designated Treasurer" workflows with dormant WebSockets, auto-escalating to live multiplayer (`useSessionSync.ts`, `useTrip.ts`) whenever a room/group is shared or joined by another linked Ekwly user, backed by row-locked atomic claim mutations (`toggle_item_claim`) across all 11 Realtime-enabled tables.
-- **Receipt-First Split Workbench (`src/components/session/`):** Modular receipt-first layout (`SessionContextBar`, `ThermalReceiptCard`, memoized `ReceiptItemRow`, `AddItemSheet`, `TableRosterSheet`, `rules/*` including `RoundOffSheet`) modeling Food GST, Alcohol VAT, Sin/Tobacco GST, cascading vs. independent Service Charges, custom POS round-off, and 3-layer discounts (`src/lib/mathEngine.ts`).
-- **Shared Hangouts & Multi-Day Vacations (`src/components/trips/`):** Unified-ledger continuous **Hangouts** (`continuous` — one running tab with no midnight split) and day-by-day **Vacations** (`by_day`), multi-payer `QuickExpenseSheet`, persistent crew rosters (`TripCrewSheet` + shared `MemberHandlePicker`), dedicated `TripLedgerTab`, `?t=` invite QRs, and Group PDF + Bento Card exports (`src/lib/tripExports.ts`).
+- **Receipt-First Split Workbench (`src/components/session/`):** Modular receipt-first layout (`SessionContextBar`, `ThermalReceiptCard`, memoized `ReceiptItemRow`, `AddItemSheet`, `TableRosterSheet`, `rules/*` including `RoundOffSheet`) scaling cleanly from mobile to a 2-column desktop split-screen (`max-w-5xl lg:grid-cols-12`), modeling Food GST, Alcohol VAT, Sin/Tobacco GST, cascading vs. independent Service Charges, custom POS round-off, and 3-layer discounts (`src/lib/mathEngine.ts`).
+- **Shared Hangouts & Multi-Day Vacations (`src/components/trips/`):** Unified-ledger continuous **Hangouts** (`continuous` — one running tab with no midnight split) and day-by-day **Vacations** (`by_day`), multi-payer `QuickExpenseSheet`, persistent crew rosters (`TripCrewSheet` + shared `MemberHandlePicker`), dedicated `TripLedgerTab` (side-by-side on desktop), `?t=` invite QRs, and Group PDF + Bento Card exports (`src/lib/tripExports.ts`).
 - **Privacy-First Mini Social Circle (`src/components/Friends.tsx`):** Single-RPC `get_social_graph()` powering user-chosen `@username` handles, two-way friend requests with live `BottomDock` badge, rotatable token-protected Friend QR invites (`?add_friend=&k=`), shared activity feed preview on Home, cloud-synced Saved Squads (`public.saved_squads`), and 1-tap "Split with Friend" launches.
 - **Failsafe Streaming AI Magic Bill Scanner (`supabase/functions/scan-receipt`):** Short-edge compressed thermal OCR backed by a zero-storage Deno Edge Function with live NDJSON progress streaming, Gemini Flash-Lite -> OpenRouter (`openrouter/free`) cross-provider fallback, 45s wall-clock cap + `req.signal` abort propagation, deterministic Indian POS tax-subset solver, POS round-off preservation, Pass 2 self-correction, and fault attribution.
 - **Free + Pro Personal Insights (`src/components/Analytics.tsx` & `src/lib/insightsExport.ts`):** Single-RPC `get_personal_insights(p_days)` powering timeframe filters (`30D | 90D | All`), 6-month spend trends, top companions, Pro discounts/coupons savings tracker, Model A+B personal tax & category audit, case-insensitive venue surcharge overhead %, spending rhythm, and CSV/PDF Spend Statements.
@@ -83,4 +83,4 @@ flowchart TB
 ## 4. Build, CI/CD & 2-Tier Native Update Architecture
 
 - **Web PWA & JS OTA Pipeline (`.github/workflows/deploy.yml`):** Runs `pnpm test`, `pnpm check`, and `pnpm lint`; builds dedicated `CAPACITOR_BUILD=true` root `/` OTA zip + SHA-256 `version.json` (`minNativeBuild`, `latestNativeBuild`, `sha256`, `apkUrl`), verified by `PwaUpdater.tsx` before activation, then deploys `/ekwly/` Web PWA to GitHub Pages.
-- **Native Binary Builds (`.github/workflows/build-native.yml` & `scripts/configure-native.mjs`):** Syncs metadata, manifests, vector icons, and compiles signed Android APK (published to GitHub Releases on `v*` tags in Stage 8B) / Play Store AAB (`VITE_NATIVE_STORE_BUILD=true`) and iOS IPA.
+- **Native Binary Builds (`.github/workflows/build-native.yml` & `scripts/configure-native.mjs`):** Syncs metadata, manifests, vector icons, and compiles signed Android APK (auto-published to GitHub Releases on `v*` tags) / Play Store AAB (`VITE_NATIVE_STORE_BUILD=true`) and iOS IPA (`VITE_NATIVE_STORE_BUILD=true`).

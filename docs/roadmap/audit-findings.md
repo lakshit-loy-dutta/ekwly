@@ -1,6 +1,6 @@
 # Ekwly — Master Codebase & Security Audit Findings (`AUD-01` – `AUD-43`)
 
-> **Last Verified:** December 3, 2026 (Post-Stage 7H Verified against Live Supabase Schema & Full Codebase — Executing Stage 8 Go-Live)
+> **Last Verified:** December 3, 2026 (v1.0.0 Release Candidate — All Engineering Audit Items Closed; Pending Physical Device Sign-Off)
 
 ## P0 — Critical Security, Billing, OCR & App-Breaking Defects
 
@@ -25,8 +25,8 @@
 - [x] **AUD-20 (HIGH — Authz UI/Privacy):** Host-gated member controls, `?p=` URL stripping, exact `@username` lookup replacing global name scraping, two-way friend requests, and optional non-friend table prompt. _(Stage 2 & Stage 7E)_
 - [x] **AUD-07 (HIGH — Offline/Mutations):** ID-keyed `offlineQueue.ts` with retry cap, `RPC` task queueing (`enqueueRpc`), rollbacks, and atomic RPCs. _(Stages 3, 5A & 7G)_
 - [x] **AUD-08 (HIGH — Base-Path & Native Legal Links):** Fixed `LegalLayout.astro` regex, `privacy.astro` link, and routed native legal links through `@capacitor/browser`. _(Stage 3 & Stage 6C)_
-- [ ] **AUD-09 (HIGH — Store Compliance):** Native `mailto:` bypass removed in Stage 1C and native checkout safely gated; add `VITE_NATIVE_STORE_BUILD` build-time flag to allow direct-APK Razorpay UPI checkout while keeping Play Billing / StoreKit 2 gated for store submissions. _(Stage 8B)_
-- [ ] **AUD-10 (HIGH — Native Runtime, Insets & Hardware QA):** Hardcoded keystore password removed, Android double-IME keyboard bug & avatars fixed (`Stage 6C`), 2-tier OTA & Android 120Hz mode lock added (`Stage 7A–7B`). Remaining: signed GitHub Releases APK automation + final physical Android & iOS hardware QA. _(Stage 8B)_
+- [x] **AUD-09 (HIGH — Store Compliance):** Wired `VITE_NATIVE_STORE_BUILD` build-time distribution flag (`astro.config.mjs`, `src/env.d.ts`, `src/lib/razorpay.ts`, `package.json` `build:aab`, `build-native.yml` iOS) so Web PWAs & direct Android APKs support Razorpay UPI checkout while Play Store AAB / App Store IPA builds cleanly gate native purchases until Play Billing / StoreKit 2 is enabled. _(Stage 8B)_
+- [ ] **AUD-10 (HIGH — Native Runtime, Insets & Hardware QA):** All engineering complete — keystore security, double-IME fix, avatars, 2-tier SHA-256 OTA, Android 120Hz lock, and automated signed `Ekwly.apk` GitHub Releases on `v*` tags (`build-native.yml`). **Remaining:** Final 6-point physical Android & iOS hardware smoke test before tagging `v1.0.0`. _(Stage 8B)_
 - [x] **AUD-18 (HIGH — Session Race/UUID):** Eliminated mount-time room creation race and `'tx-1'` fallbacks. _(Stage 3)_
 - [x] **AUD-19 (HIGH — Router Freeze/Leak):** Fixed stale `user` closure, `?s=`/`?t=` reload flow, and Capacitor listener disposal guards. _(Stage 3 & Stage 6A)_
 - [x] **AUD-27 (HIGH — Domain Math):** Fixed `isScApplicable`, full-precision accumulation, 100%-claim Paisa Conservation guard, `roundOffOverride`, unified `minimizeBalances`, and `tripMath`. _(Stages 3–5B)_
@@ -35,13 +35,13 @@
 - [x] **AUD-30 (HIGH — Home/Profile UX):** Joined rooms & cloud Trips on `Home.tsx`, `<ConfirmSheet>`, UPI validation, `@username` choice, greyed-out Phone card, and `ekwly_*` wipe on account deletion. _(Stages 3, 5B & 7E)_
 - [x] **AUD-31 (HIGH — WCAG AA):** Removed `user-scalable=0`, removed `.premium-gradient-card::before` shine & `.bg-grid-pattern`, and added `aria-live="polite"` to `showToast`. _(Stage 4A)_
 - [x] **AUD-12 & AUD-21 (MEDIUM — UI/Hook Bugs):** Fixed `Payments` focus jitter, rule drawer memoization, 10s wake throttle, `QrScannerModal` refs, and ID-based breakdowns. _(Stage 3)_
-- [x] **AUD-37 (HIGH — Multiplayer Sync & Identity Bugs):** Deployed row-locked atomic `toggle_item_claim()` RPC, auto-escalating Realtime in `useSessionSync.ts`, `sessions` `DELETE` & channel recovery listeners, live incoming `connections` badge push on `BottomDock`, and `session.host_id === user.id` host derivation. _(Stage 7F & 7H; verify `useTrip.ts` parity in Stage 8B)_
-- [x] **AUD-38 (HIGH — Offline Data Loss & Cache/Async Race Bugs):** Added `enqueueRpc` for offline `create_session_room`, fixed `swrCache` `insights_v2_` invalidation via `cacheKeys.ts`, added stale-request guards on `Analytics`/`Home`/`Ledger`/`Profile`/`Friends`, fixed cross-device onboarding (`!profile.username`), and switched `CreateTripSheet` to accepted friends via `get_social_graph()`. _(Stage 7G & 7H)_
-- [ ] **AUD-39 (HIGH — Legal Disclosure & Copy Consistency):** Disclose OpenRouter zero-retention ephemeral OCR in `privacy.astro`; migrate `delete-account.astro` to `LegalLayout.astro`; sync residual `"Trip"`/`"Outing"` strings across `terms.astro`, `refunds.astro`, `README.md`, `SpotlightTour`, `ProUpgradeSheet`, `JoinRoomSheet`, `TripsSection`, `Auth`, `MagicScanner`, `TripTimelineTab`, and `TripWorkspace`. _(Stage 8A)_
+- [x] **AUD-37 (HIGH — Multiplayer Sync & Identity Bugs):** Deployed row-locked atomic `toggle_item_claim()` RPC, auto-escalating Realtime in both `useSessionSync.ts` & `useTrip.ts`, `sessions`/`trips` `DELETE` & channel recovery listeners, live incoming `connections` badge push on `BottomDock`, and `host_id === user.id` host derivation. _(Stages 7F, 7H & 8B)_
+- [x] **AUD-38 (HIGH — Offline Data Loss & Cache/Async Race Bugs):** Added `enqueueRpc` for offline `create_session_room`, fixed `swrCache` `insights_v2_` invalidation across `AppRouter`/`Home`/`Ledger`/`razorpay.ts`/`useTrip.ts` via `cacheKeys.ts`, added stale-request guards on `Analytics`/`Home`/`Ledger`/`Profile`/`Friends`/`useTrip`, fixed cross-device onboarding (`!profile.username`), and switched `CreateTripSheet` to accepted friends via `get_social_graph()`. _(Stages 7G, 7H & 8B)_
+- [x] **AUD-39 (HIGH — Legal Disclosure & Copy Consistency):** Disclosed OpenRouter zero-retention ephemeral OCR in `privacy.astro`; migrated `delete-account.astro` to `LegalLayout.astro`; synced all `Hangouts` / `Vacations` & `7-Day Vacation Pass` copy across `terms.astro`, `refunds.astro`, `README.md`, `SpotlightTour`, `ProUpgradeSheet`, `JoinRoomSheet`, `TripsSection`, `Auth`, `MagicScanner`, `TripTimelineTab`, `TripWorkspace`, `razorpay.ts`, and `useTrip.ts`. _(Stage 8A & 8B)_
 
 ## P2 — Performance, Modularity, DRY, Tooling & Maintainability
 
-- [x] **AUD-32 (MEDIUM — Tooling/Linting):** ESLint 10 flat config, `@astrojs/check`, `typescript@^6.0.3`, 0 errors and 0 warnings across `src/`. _(Stages 0, 2 & 6A)_
+- [x] **AUD-32 (MEDIUM — Tooling/Linting):** ESLint 10 flat config, `@astrojs/check`, `typescript@^6.0.3`, 0 errors and 0 warnings across `src/`. _(Stages 0, 2, 6A & 8B)_
 - [x] **AUD-14 (MEDIUM — A11y & Motion):** Dialog ARIA + `Escape` + focus restoration, `useId()` in `BrandLogo`, `<MotionConfig reducedMotion="user">`, semantic buttons, Lucide icons over emojis. _(Stage 4A–4B)_
 - [x] **AUD-13 (MEDIUM — SQL Indexes & Analytics):** Added `idx_claims_member_id`, `idx_sessions_venue_name_norm`, dropped redundant `idx_sessions_host_id`, added `CHECK` constraints, and deployed `get_personal_insights`. _(Stages 5A, 6B, 7E & 7F)_
 - [x] **AUD-15 (MEDIUM — Maintainability Baseline):** Revoked blob URLs via `fileExport.ts`, decomposed monolithic components, and eliminated all `no-explicit-any` ESLint warnings. _(Stages 4, 6A & 7H)_

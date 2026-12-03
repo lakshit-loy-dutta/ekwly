@@ -5,17 +5,16 @@
 
 ---
 
-## 1. Mandatory Pre-Submission Engineering Blockers (Must Clear Before Upload)
-
-Do **not** submit to Google Play or Apple App Store until every unchecked item is closed:
+## 1. Mandatory Pre-Submission Checklist
 
 - [x] **`AUD-34`–`AUD-38` (Pre-Launch Security, Multiplayer & Offline Hardening):** Closed Friend QR `invite_token` IDOR, `razorpay-webhook` notes precedence + order verification, SHA-256 OTA verification, atomic `toggle_item_claim` RPC, offline room creation RPC queueing, PIN rate limiting, and trip-table grant tightening. _(Stages 7F–7H)_
-- [ ] **`AUD-39` (Legal & Copy Sync):** Disclose OpenRouter zero-retention ephemeral OCR in `privacy.astro`; migrate `delete-account.astro` to `LegalLayout.astro`; unify `Hangouts` / `Vacations` & `7-Day Vacation Pass` copy across legal pages and UI. _(Stage 8A)_
-- [ ] **`AUD-09` (Store Payments Policy):** Wire `VITE_NATIVE_STORE_BUILD` build-time distribution flag so direct Android APKs support Razorpay UPI checkout while Play Store / App Store builds gate native purchases until Play Billing / StoreKit 2 is enabled. _(Stage 8B)_
-- [ ] **`AUD-10` (Direct APK Releases & Physical Device QA):** Automate signed `Ekwly.apk` publishing on `v*` tags (`build-native.yml`) and complete final physical Android 14–16 & iOS hardware QA (keyboard, camera, native OAuth, native share, 120Hz scroll, multiplayer sync). _(Stage 8B)_
-- [ ] **Supabase Dashboard & AI Billing:** Confirm `com.ekwly.app://auth-callback` is set in Supabase Auth Redirect URLs, and switch Gemini / OpenRouter keys to Pay-As-You-Go once Pro revenue begins.
+- [x] **`AUD-39` (Legal & Copy Sync):** Disclosed OpenRouter zero-retention ephemeral OCR in `privacy.astro`; migrated `delete-account.astro` to `LegalLayout.astro`; unified `Hangouts` / `Vacations` & `7-Day Vacation Pass` copy across legal pages and UI. _(Stage 8A)_
+- [x] **`AUD-09` (Store Payments Policy):** Wired `VITE_NATIVE_STORE_BUILD` build-time distribution flag so direct Android APKs support Razorpay UPI checkout while Play Store AAB (`pnpm run build:aab`) and App Store IPA builds cleanly gate native purchases until Play Billing / StoreKit 2 is enabled. _(Stage 8B)_
 - [x] **`AUD-25` & `AUD-28` (Native Auth & Exports):** Wired PKCE `@capacitor/browser` deep-link callback and `@capacitor/filesystem` + `@capacitor/share` native export adapter. _(Stage 6A)_
 - [x] **`AUD-06` (Account Deletion Disclosure Accuracy):** `sessions.host_id` & `trips.host_id` use `ON DELETE SET NULL` so shared math stays intact as promised in `delete-account.astro`. _(Stage 2 & Stage 5A)_
+- [x] **Direct APK Release Automation:** `.github/workflows/build-native.yml` automatically compiles and publishes signed `Ekwly.apk` to GitHub Releases on `v*` tags. _(Stage 8B)_
+- [ ] **`AUD-10` (Final Physical Hardware QA):** Complete 6-point physical Android 14–16 & iOS smoke test on signed `Ekwly.apk` / `Ekwly.aab` before tagging `v1.0.0`.
+- [ ] **Supabase Dashboard & AI Billing:** Confirm `com.ekwly.app://auth-callback` is active in Supabase Auth Redirect URLs, and switch Gemini / OpenRouter keys to Pay-As-You-Go once Pro revenue begins.
 
 ---
 
