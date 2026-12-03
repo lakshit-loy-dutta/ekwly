@@ -64,7 +64,7 @@ export default function TripWorkspace({
   }, []);
 
   if (isLoading) {
-    return <BrandLoader label="Syncing trip..." fullScreen />;
+    return <BrandLoader state="equalizer" label="Syncing trip ledger..." fullScreen />;
   }
 
   if (!trip) {

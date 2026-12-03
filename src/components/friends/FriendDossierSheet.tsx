@@ -10,6 +10,7 @@ import BottomSheet from '../ui/BottomSheet';
 import ConfirmSheet from '../ui/ConfirmSheet';
 import BrandLoader from '../ui/BrandLoader';
 import UserAvatar from '../ui/UserAvatar';
+import { triggerSuccessPulse } from '../ui/SuccessPulse';
 import type { FriendProfileItem } from './CreateSquadSheet';
 
 interface FriendDossierRpcPayload {
@@ -115,6 +116,7 @@ export default function FriendDossierSheet({ friend, onClose, user, myUpiId }: P
     swrCache.invalidate('home_');
     setDossierBalance(null);
     setConfirmSettle(false);
+    triggerSuccessPulse('Settled up');
     showToast(`Settled up with ${friend.name}.`, 'success');
   };
 

@@ -61,7 +61,7 @@ export default function ConfirmSheet({
 
         {requireMatchText && (
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-bold uppercase tracking-widest text-muted">
+            <label className="text-xs font-semibold text-muted">
               Type <span className="text-danger font-mono">{requireMatchText}</span> to confirm
             </label>
             <input

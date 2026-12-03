@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Edit2, Minus, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useSessionContext } from '../../lib/SessionContext';
 import { mathEngine } from '../../lib/mathEngine';
@@ -223,26 +223,28 @@ export default function ReceiptItemRow({
       {members.length > 0 && (
         <div className="flex items-center justify-between gap-2 pl-5">
           <div className="flex items-center gap-1.5 flex-wrap flex-1">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.93 }}
               onClick={handleToggleAll}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all active:scale-95 ${
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
                 members.every((m) => utils.parseQty(formattedClaims[m.id]?.[item.id]) > 0)
                   ? 'bg-primary text-white border-primary'
                   : 'bg-page text-muted border-border hover:text-main'
               }`}
             >
               All
-            </button>
+            </motion.button>
             {members.map((m) => {
               const rawClaim = formattedClaims[m.id]?.[item.id] || '';
               const isClaimed = utils.parseQty(rawClaim) > 0;
               return (
-                <button
+                <motion.button
                   key={m.id}
                   type="button"
+                  whileTap={{ scale: 0.93 }}
                   onClick={() => handleToggleMember(m.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-all active:scale-95 flex items-center gap-1 ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1 ${
                     isClaimed
                       ? 'bg-primary/15 text-primary border-primary/40 font-semibold'
                       : 'bg-page text-muted border-border hover:text-main'
@@ -254,7 +256,7 @@ export default function ReceiptItemRow({
                       {rawClaim}
                     </span>
                   )}
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -275,71 +277,79 @@ export default function ReceiptItemRow({
       )}
 
       {/* Expandable Fractional Stepper */}
-      {isCustomOpen && (
-        <div className="bg-page border border-border rounded-xl p-3 flex flex-col gap-2 mt-0.5">
-          <span className="text-xs font-semibold text-muted">
-            Custom shares (fractions like 1/3 or quantities)
-          </span>
-          {members.map((m) => {
-            const currentStr = formattedClaims[m.id]?.[item.id] || '';
-            return (
-              <div
-                key={m.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-1.5 border-b border-border/50 last:border-0"
-              >
-                <span className="text-xs font-semibold text-main truncate">{m.name}</span>
-                <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  {FRACTION_PILLS.map((pill) => (
-                    <button
-                      key={pill.label}
-                      type="button"
-                      onClick={() => actions.updateClaimInDB(m.id, item.id, pill.value)}
-                      className={`px-2 py-1 text-[0.68rem] font-semibold rounded border transition-colors ${
-                        currentStr === pill.value
-                          ? 'bg-primary text-white border-primary'
-                          : 'bg-surface text-muted border-border'
-                      }`}
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
-                  <div className="flex items-center gap-1 ml-1">
-                    <button
-                      type="button"
-                      aria-label={`Decrease share for ${m.name}`}
-                      onClick={() => {
-                        const next = Math.max(0, utils.round2(utils.parseQty(currentStr) - 1));
-                        actions.updateClaimInDB(m.id, item.id, next === 0 ? '' : next.toString());
-                      }}
-                      className="w-7 h-7 rounded bg-surface border border-border flex items-center justify-center text-muted"
-                    >
-                      <Minus size={12} />
-                    </button>
-                    <input
-                      type="text"
-                      value={currentStr}
-                      onChange={(e) => actions.updateClaimInDB(m.id, item.id, e.target.value)}
-                      placeholder="0"
-                      className="w-14 h-7 px-1 text-center text-xs font-bold tabular-nums bg-surface border border-border rounded"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Increase share for ${m.name}`}
-                      onClick={() => {
-                        const next = utils.round2(utils.parseQty(currentStr) + 1);
-                        actions.updateClaimInDB(m.id, item.id, next.toString());
-                      }}
-                      className="w-7 h-7 rounded bg-surface border border-border flex items-center justify-center text-muted"
-                    >
-                      <Plus size={12} />
-                    </button>
+      <AnimatePresence initial={false}>
+        {isCustomOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+            className="bg-page border border-border rounded-xl p-3 flex flex-col gap-2 mt-0.5"
+          >
+            <span className="text-xs font-semibold text-muted">
+              Custom shares (fractions like 1/3 or quantities)
+            </span>
+            {members.map((m) => {
+              const currentStr = formattedClaims[m.id]?.[item.id] || '';
+              return (
+                <div
+                  key={m.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-1.5 border-b border-border/50 last:border-0"
+                >
+                  <span className="text-xs font-semibold text-main truncate">{m.name}</span>
+                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                    {FRACTION_PILLS.map((pill) => (
+                      <button
+                        key={pill.label}
+                        type="button"
+                        onClick={() => actions.updateClaimInDB(m.id, item.id, pill.value)}
+                        className={`px-2 py-1 text-[0.68rem] font-semibold rounded border transition-colors ${
+                          currentStr === pill.value
+                            ? 'bg-primary text-white border-primary'
+                            : 'bg-surface text-muted border-border'
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                    <div className="flex items-center gap-1 ml-1">
+                      <button
+                        type="button"
+                        aria-label={`Decrease share for ${m.name}`}
+                        onClick={() => {
+                          const next = Math.max(0, utils.round2(utils.parseQty(currentStr) - 1));
+                          actions.updateClaimInDB(m.id, item.id, next === 0 ? '' : next.toString());
+                        }}
+                        className="w-7 h-7 rounded bg-surface border border-border flex items-center justify-center text-muted"
+                      >
+                        <Minus size={12} />
+                      </button>
+                      <input
+                        type="text"
+                        value={currentStr}
+                        onChange={(e) => actions.updateClaimInDB(m.id, item.id, e.target.value)}
+                        placeholder="0"
+                        className="w-14 h-7 px-1 text-center text-xs font-bold tabular-nums bg-surface border border-border rounded"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Increase share for ${m.name}`}
+                        onClick={() => {
+                          const next = utils.round2(utils.parseQty(currentStr) + 1);
+                          actions.updateClaimInDB(m.id, item.id, next.toString());
+                        }}
+                        className="w-7 h-7 rounded bg-surface border border-border flex items-center justify-center text-muted"
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

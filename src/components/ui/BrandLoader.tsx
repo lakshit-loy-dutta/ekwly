@@ -142,6 +142,7 @@ interface LoaderProps {
   label?: string;
   state?: LoaderState;
   fullScreen?: boolean;
+  compact?: boolean;
 }
 
 /**
@@ -156,13 +157,18 @@ export default function BrandLoader({
   label = 'Syncing...',
   state = 'lockin',
   fullScreen = false,
+  compact = false,
 }: LoaderProps) {
   const normalizedMode = state === 'loading' ? 'lockin' : state === 'scanning' ? 'scan' : state;
 
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-4 select-none ${
-        fullScreen ? 'min-h-[70vh] w-full' : 'py-12 w-full flex-1'
+      className={`flex flex-col items-center justify-center select-none ${
+        compact
+          ? 'gap-2.5 py-1'
+          : fullScreen
+            ? 'gap-4 min-h-[70vh] w-full'
+            : 'gap-4 py-12 w-full flex-1'
       }`}
     >
       <div className="relative w-16 h-16 rounded-2xl bg-surface border border-border shadow-lg flex items-center justify-center overflow-hidden gpu-layer">

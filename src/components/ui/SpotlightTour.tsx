@@ -187,7 +187,7 @@ export default function SpotlightTour({ isOpen, onClose, onOpenProPlans }: Props
             exit={{ opacity: 0 }}
             onClick={handleComplete}
             aria-hidden="true"
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/70"
           />
           <motion.div
             key={stepIndex}
@@ -198,7 +198,7 @@ export default function SpotlightTour({ isOpen, onClose, onOpenProPlans }: Props
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className="relative z-10 w-full max-w-md surface-card rounded-3xl p-6 shadow-2xl flex flex-col gap-4 max-h-[90dvh] overflow-y-auto"
+            className="relative z-10 w-full max-w-md glass-panel rounded-3xl p-6 shadow-2xl flex flex-col gap-4 max-h-[90dvh] overflow-y-auto gpu-layer"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -283,7 +283,7 @@ export default function SpotlightTour({ isOpen, onClose, onOpenProPlans }: Props
                     type="button"
                     onClick={() => setStepIndex(idx)}
                     aria-label={`Go to step ${idx + 1}`}
-                    className={`h-1.5 rounded-full transition-all ${
+                    className={`h-1.5 rounded-full transition-colors ${
                       idx === stepIndex ? 'w-5 bg-primary' : 'w-1.5 bg-border hover:bg-muted'
                     }`}
                   />

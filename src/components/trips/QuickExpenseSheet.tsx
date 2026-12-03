@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { motion } from 'framer-motion';
 import {
   BedDouble,
   Car,
@@ -361,26 +362,36 @@ export default function QuickExpenseSheet({ isOpen, onClose, crew, currentUserId
         {/* Split Mode */}
         <div className="flex flex-col gap-2">
           <span className="text-xs font-semibold text-muted">Split between</span>
-          <div className="grid grid-cols-3 gap-1 bg-page p-1 rounded-xl border border-border">
+          <div className="grid grid-cols-3 gap-1 bg-page p-1 rounded-xl border border-border relative">
             {[
               { id: 'all' as const, label: `Everyone (${crew.length})` },
               { id: 'pick' as const, label: 'Pick people' },
               { id: 'exact' as const, label: 'Exact ₹' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  utils.haptic('light');
-                  setSplitMode(tab.id);
-                }}
-                className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                  splitMode === tab.id ? 'bg-primary text-white' : 'text-muted hover:text-main'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ].map((tab) => {
+              const isActive = splitMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    utils.haptic('light');
+                    setSplitMode(tab.id);
+                  }}
+                  className={`relative z-10 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                    isActive ? 'text-white' : 'text-muted hover:text-main'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.div
+                      layoutId="ekwly-quick-split-tab"
+                      transition={{ type: 'spring', stiffness: 520, damping: 34, mass: 0.75 }}
+                      className="absolute inset-0 bg-primary rounded-lg -z-10"
+                    />
+                  )}
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           {splitMode === 'all' && totalAmount > 0 && crew.length > 0 && (

@@ -76,7 +76,7 @@ export default function ProUpgradeSheet({
                   utils.haptic('light');
                   setSelectedPlan(plan.id);
                 }}
-                className={`p-3.5 rounded-2xl border text-left flex items-start justify-between gap-3 transition-all ${
+                className={`p-3.5 rounded-2xl border text-left flex items-start justify-between gap-3 transition-colors ${
                   isSelected
                     ? 'bg-primary/10 border-primary shadow-2xs'
                     : 'bg-page border-border hover:border-primary/40'
@@ -93,7 +93,7 @@ export default function ProUpgradeSheet({
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-extrabold text-sm text-main">{plan.name}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[0.6rem] font-extrabold uppercase tracking-wider">
+                      <span className="px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[0.65rem] font-semibold">
                         {plan.badge}
                       </span>
                     </div>

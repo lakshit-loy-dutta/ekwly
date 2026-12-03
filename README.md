@@ -10,8 +10,9 @@ Ekwly is an offline-capable, 240Hz-ready Progressive Web Application (PWA) and n
 ## Core Architecture & Features
 
 - **Receipt-First Live Workbench:** Thermal receipt visible immediately above the fold, 1-tap table population from Friends or Saved Squads, tap-to-split dish rows, and tappable receipt-footer rules for Taxes, Service Charge, and 3-layer Discounts.
+- **Shared Trips & Midnight-Safe Night Outs:** Group multi-day trips by day or track late-night outings/bar hops on one continuous tab, mixing itemized venue bills with multi-payer quick expenses and a consolidated trip ledger.
 - **Universal Indian Tax Engine (`src/lib/mathEngine.ts`):** Supports **Model A (Cascading S.C.)** where item tax applies to `(Base + Service Charge)` and **Model B (Independent S.C.)** where Service Charge is taxed under a global bracket or left untaxed, with automatic CGST/SGST splitting and Paisa Conservation.
-- **Resilient AI Magic Scan (`supabase/functions/scan-receipt`):** Client-side `<canvas>` short-edge compressed receipt OCR with an automatic 3-model fallback cascade (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`), venue DB priors, CGST/SGST reconciliation, deterministic POS math verification, Pass 2 self-correction, and single-shot batch DB insertion.
+- **Failsafe AI Magic Scan (`supabase/functions/scan-receipt`):** Client-side `<canvas>` short-edge compressed receipt OCR with live streaming progress, automatic Gemini Flash-Lite → OpenRouter free vision fallback, deterministic tax-subset & POS round-off verification, and fault attribution.
 - **Crowd-Sourced Venue Flywheel:** Automatically harvests verified restaurant tax brackets and service charge rates when rooms lock (`harvest_venue_data` trigger), enabling ₹0-cost venue & menu autocomplete.
 - **Instant UPI, Host QR & WhatsApp Settlement:** Generates 1-tap `upi://pay` deep links, Host-screen dynamic UPI QR codes, shareable Bento Receipt Cards, 1-tap WhatsApp payment nudges, Splitwise CSV migration imports, and itemized PDF statements.
 

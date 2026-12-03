@@ -185,7 +185,7 @@ export default function TripLedgerTab({
       />
 
       {/* Trip Financial Hero Card */}
-      <div className="premium-gradient-card rounded-3xl p-5 text-white flex flex-col gap-3">
+      <div className="glass-hero rounded-3xl p-5 text-white flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col">
             <span className="text-white/80 text-xs font-medium">Total trip spend</span>

@@ -12,6 +12,7 @@ import Payments from './session/Payments';
 import BottomSheet from './ui/BottomSheet';
 import ConfirmSheet from './ui/ConfirmSheet';
 import BrandLoader from './ui/BrandLoader';
+import { triggerSuccessPulse } from './ui/SuccessPulse';
 
 interface Props {
   sessionId: string | null;
@@ -141,6 +142,7 @@ function ActiveSessionContent({
     );
     await actions.saveLedgerToDB(transactions);
     await actions.lockSessionInDB();
+    triggerSuccessPulse('Bill locked');
     showToast('Bill locked! UPI links & QR codes are ready.', 'success');
   };
 

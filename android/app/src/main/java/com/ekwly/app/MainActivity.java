@@ -1,9 +1,12 @@
 package com.ekwly.app;
 
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
@@ -14,6 +17,28 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    @SuppressWarnings("deprecation")
+    private void requestHighestRefreshRate(Window window) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+        Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            ? getDisplay()
+            : getWindowManager().getDefaultDisplay();
+        if (display == null) return;
+        Display.Mode current = display.getMode();
+        Display.Mode best = current;
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                && mode.getRefreshRate() > best.getRefreshRate()) {
+                best = mode;
+            }
+        }
+        if (best.getModeId() != current.getModeId()) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.preferredDisplayModeId = best.getModeId();
+            window.setAttributes(lp);
+        }
+    }
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -22,6 +47,7 @@ public class MainActivity extends BridgeActivity {
         WindowCompat.setDecorFitsSystemWindows(window, false);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
+        requestHighestRefreshRate(window);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
             final WebView webView = getBridge().getWebView();

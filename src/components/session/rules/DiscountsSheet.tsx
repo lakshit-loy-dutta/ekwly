@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { Check, Layers, Percent, Tag } from 'lucide-react';
 import { useSessionContext } from '../../../lib/SessionContext';
 import { utils, showToast } from '../../../lib/utils';
@@ -102,34 +103,39 @@ export default function DiscountsSheet({ isOpen, onClose }: Props) {
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose} title="Discounts & coupons">
       <div className="flex flex-col gap-4 pb-4">
-        <div className="grid grid-cols-3 gap-1 bg-page p-1 rounded-xl border border-border">
-          <button
-            type="button"
-            onClick={() => setDiscountTab('pre')}
-            className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-              discountTab === 'pre' ? 'bg-primary text-white' : 'text-muted hover:text-main'
-            }`}
-          >
-            <Percent size={12} /> Pre-tax
-          </button>
-          <button
-            type="button"
-            onClick={() => setDiscountTab('post')}
-            className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-              discountTab === 'post' ? 'bg-primary text-white' : 'text-muted hover:text-main'
-            }`}
-          >
-            <Tag size={12} /> Post-tax
-          </button>
-          <button
-            type="button"
-            onClick={() => setDiscountTab('section')}
-            className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-              discountTab === 'section' ? 'bg-primary text-white' : 'text-muted hover:text-main'
-            }`}
-          >
-            <Layers size={12} /> By item
-          </button>
+        <div className="grid grid-cols-3 gap-1 bg-page p-1 rounded-xl border border-border relative">
+          {(
+            [
+              { id: 'pre', label: 'Pre-tax', icon: Percent },
+              { id: 'post', label: 'Post-tax', icon: Tag },
+              { id: 'section', label: 'By item', icon: Layers },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const isActive = discountTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  utils.haptic('light');
+                  setDiscountTab(tab.id);
+                }}
+                className={`relative z-10 py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  isActive ? 'text-white' : 'text-muted hover:text-main'
+                }`}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="ekwly-discount-tab"
+                    transition={{ type: 'spring', stiffness: 520, damping: 34, mass: 0.75 }}
+                    className="absolute inset-0 bg-primary rounded-lg -z-10"
+                  />
+                )}
+                <Icon size={12} /> {tab.label}
+              </button>
+            );
+          })}
         </div>
 
         {discountTab === 'pre' && (

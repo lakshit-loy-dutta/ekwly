@@ -147,7 +147,7 @@ export default function CollectionTray(props: Props) {
       </div>
 
       {/* Collection Progress Card */}
-      <div className="mx-4 mt-2 premium-gradient-card rounded-3xl p-6 text-white flex flex-col gap-3">
+      <div className="mx-4 mt-2 glass-hero rounded-3xl p-6 text-white flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold tracking-tight">Collection tray</h2>

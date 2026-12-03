@@ -17,6 +17,7 @@ import BrandLoader, { BrandWordmark } from './ui/BrandLoader';
 import SpotlightTour from './ui/SpotlightTour';
 import ProUpgradeSheet from './ui/ProUpgradeSheet';
 import UserAvatar from './ui/UserAvatar';
+import SuccessPulse from './ui/SuccessPulse';
 import CreateTripSheet from './home/CreateTripSheet';
 import {
   ChevronLeft,
@@ -584,6 +585,7 @@ export default function AppRouter() {
   return (
     <MotionConfig reducedMotion="user">
       <PwaUpdater />
+      <SuccessPulse />
       <div className="ambient-mesh" aria-hidden="true" />
       <div className="w-full max-w-2xl mx-auto bg-transparent relative z-10 md:shadow-stripe md:border-x md:border-border min-h-screen md:min-h-[calc(100vh-64px)] flex flex-col no-scrollbar">
         <SpotlightTour
@@ -650,7 +652,7 @@ export default function AppRouter() {
               <div className="flex items-center gap-2">
                 {!isOnline && (
                   <span
-                    className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-500 text-[0.65rem] font-extrabold uppercase tracking-wider flex items-center gap-1"
+                    className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-500 text-xs font-semibold flex items-center gap-1"
                     title="Offline Mode — All changes are safely queued on your device and will sync automatically when back online."
                   >
                     <WifiOff size={12} /> Offline
@@ -679,7 +681,7 @@ export default function AppRouter() {
                       }
                       setShowInviteModal(true);
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 glass-pill text-primary hover:bg-primary/20 rounded-full text-xs font-bold tracking-wider uppercase transition-colors"
+                    className="flex items-center gap-1.5 px-3 py-1.5 glass-pill text-primary hover:bg-primary/20 rounded-full text-xs font-semibold transition-colors"
                   >
                     <QrCode size={15} />
                     <span>Invite QR</span>
@@ -820,13 +822,13 @@ export default function AppRouter() {
 
             <div className="flex gap-4 w-full">
               <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
-                <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1">
+                <p className="text-xs font-semibold text-muted mb-1">
                   {isTripInvite ? 'Trip ID' : 'Room ID'}
                 </p>
                 <p className="text-base font-mono font-bold text-main truncate">{inviteId}</p>
               </div>
               <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
-                <p className="text-xs font-bold uppercase tracking-widest text-muted mb-1">
+                <p className="text-xs font-semibold text-muted mb-1">
                   {isTripInvite ? 'Trip PIN' : 'Room PIN'}
                 </p>
                 <p className="text-base font-mono font-bold text-primary tracking-widest tabular-nums">
@@ -962,10 +964,10 @@ export default function AppRouter() {
               {currentView === 'home' && (
                 <motion.div
                   key="home"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.12 }}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
                   className="flex-1 flex flex-col"
                 >
                   <Home
@@ -988,10 +990,10 @@ export default function AppRouter() {
               {currentView === 'profile' && (
                 <motion.div
                   key="profile"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.12 }}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
                   className="flex-1 flex flex-col"
                 >
                   <Profile
@@ -1009,10 +1011,10 @@ export default function AppRouter() {
               {currentView === 'friends' && (
                 <motion.div
                   key="friends"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.12 }}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
                   className="flex-1 flex flex-col"
                 >
                   <Friends user={user} onBack={() => navigateTo('home')} />
@@ -1022,10 +1024,10 @@ export default function AppRouter() {
               {currentView === 'ledger' && (
                 <motion.div
                   key="ledger"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.12 }}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
                   className="flex-1 flex flex-col"
                 >
                   <Ledger user={user} onBack={() => navigateTo('home')} />
@@ -1035,10 +1037,10 @@ export default function AppRouter() {
               {currentView === 'analytics' && (
                 <motion.div
                   key="analytics"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.12 }}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
                   className="flex-1 flex flex-col"
                 >
                   <Analytics user={user} onBack={() => navigateTo('home')} />
@@ -1066,10 +1068,10 @@ export default function AppRouter() {
               {currentView === 'trip' && activeTripId && (
                 <motion.div
                   key="trip"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.16 }}
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -16 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                   className="flex-1 flex flex-col"
                 >
                   <TripWorkspace
@@ -1092,10 +1094,10 @@ export default function AppRouter() {
               {currentView === 'session' && (
                 <motion.div
                   key="session"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.16 }}
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -16 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                   className="flex-1 flex flex-col"
                 >
                   <ActiveSession

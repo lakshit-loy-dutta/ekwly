@@ -24,6 +24,7 @@ import BottomSheet from './ui/BottomSheet';
 import ConfirmSheet from './ui/ConfirmSheet';
 import BrandLoader from './ui/BrandLoader';
 import AnimatedNumber from './ui/AnimatedNumber';
+import { triggerSuccessPulse } from './ui/SuccessPulse';
 
 interface CachedLedgerData {
   rawOwedToMe: GlobalLedgerRow[];
@@ -171,6 +172,7 @@ export default function Ledger({ user }: Props) {
       await settleBothDirectionsInDB(pendingSettle, user.id);
       swrCache.invalidate('home_');
       swrCache.invalidate('analytics_');
+      triggerSuccessPulse('Balance settled');
       showToast(`Settled up with ${pendingSettle.counterpartyName}.`, 'success');
       setPendingSettle(null);
       fetchLedger();
@@ -223,6 +225,7 @@ export default function Ledger({ user }: Props) {
       });
       if (importErr) throw importErr;
       swrCache.invalidate('home_');
+      triggerSuccessPulse('Balances imported');
       showToast(`Imported ${debts.length} balances from Splitwise.`, 'success');
       setParsedCsv(null);
       fetchLedger();
@@ -235,7 +238,7 @@ export default function Ledger({ user }: Props) {
   };
 
   if (isLoading) {
-    return <BrandLoader label="Syncing ledger..." fullScreen />;
+    return <BrandLoader state="equalizer" label="Balancing ledger..." fullScreen />;
   }
 
   const previewDebts =
@@ -326,7 +329,7 @@ export default function Ledger({ user }: Props) {
 
       {/* Bilateral KPI Strip */}
       <div className="grid grid-cols-2 gap-3 mb-6">
-        <div className="surface-card rounded-2xl p-4 flex flex-col gap-1">
+        <div className="glass-panel rounded-2xl p-4 flex flex-col gap-1">
           <span className="text-xs font-medium text-muted flex items-center gap-1">
             <ArrowDownLeft size={14} className="text-success" /> Owed to you
           </span>
@@ -334,7 +337,7 @@ export default function Ledger({ user }: Props) {
             <AnimatedNumber value={netted.totalOwedToMe} />
           </span>
         </div>
-        <div className="surface-card rounded-2xl p-4 flex flex-col gap-1">
+        <div className="glass-panel rounded-2xl p-4 flex flex-col gap-1">
           <span className="text-xs font-medium text-muted flex items-center gap-1">
             <ArrowUpRight size={14} className="text-danger" /> You owe
           </span>

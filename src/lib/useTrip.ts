@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from './supabase';
 import { swrCache } from './swrCache';
 import { showToast } from './utils';
+import { triggerSuccessPulse } from '../components/ui/SuccessPulse';
 import { computeTripAnalytics, type TripChildLedgerRow, type TripChildMemberRow } from './tripMath';
 import type {
   DatabaseSession,
@@ -342,6 +343,7 @@ export function useTrip(tripId: string | null) {
       swrCache.invalidate('home_');
       swrCache.invalidate('ledger_');
       await fetchTripData(true);
+      triggerSuccessPulse('Transfer settled');
       showToast(`Settled ${params.partyBName} → ${params.partyAName}.`, 'success');
     },
     [tripId, fetchTripData]
@@ -359,6 +361,7 @@ export function useTrip(tripId: string | null) {
     swrCache.invalidate('home_');
     swrCache.invalidate('ledger_');
     await fetchTripData(true);
+    triggerSuccessPulse('Trip settled');
     showToast('All transfers in this trip marked settled.', 'success');
   }, [tripId, fetchTripData]);
 

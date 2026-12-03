@@ -12,11 +12,7 @@ export default function HelpTip({ title, text }: Props) {
         <Info size={16} strokeWidth={2.5} />
       </div>
       <div className="flex flex-col gap-0.5">
-        {title && (
-          <span className="text-[0.75rem] font-bold text-primary uppercase tracking-widest">
-            {title}
-          </span>
-        )}
+        {title && <span className="text-xs font-semibold text-primary">{title}</span>}
         <p className="text-[0.85rem] text-muted leading-relaxed font-medium">{text}</p>
       </div>
     </div>

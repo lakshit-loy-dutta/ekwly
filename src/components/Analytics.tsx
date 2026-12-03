@@ -173,7 +173,7 @@ export default function Analytics({ user }: Props) {
   if (isLoading) {
     return (
       <div className="flex h-full flex-1 items-center justify-center p-12">
-        <BrandLoader fullScreen label="Loading insights..." />
+        <BrandLoader state="equalizer" fullScreen label="Analyzing spend..." />
       </div>
     );
   }
@@ -225,7 +225,7 @@ export default function Analytics({ user }: Props) {
       </div>
 
       {/* AI Magic Scan Quota */}
-      <div className="surface-card rounded-2xl p-4 mb-4 flex flex-col gap-2.5">
+      <div className="glass-panel rounded-2xl p-4 mb-4 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Sparkles size={15} className="text-primary" />
@@ -259,7 +259,7 @@ export default function Analytics({ user }: Props) {
 
       {/* KPI Summary Grid */}
       <div className="grid grid-cols-2 gap-3 mb-5">
-        <div className="surface-card rounded-2xl p-4 flex flex-col gap-1">
+        <div className="glass-panel rounded-2xl p-4 flex flex-col gap-1">
           <span className="text-xs font-medium text-muted flex items-center gap-1.5">
             <TrendingUp size={14} className="text-primary" /> Settled spend
           </span>
@@ -267,7 +267,7 @@ export default function Analytics({ user }: Props) {
             {utils.formatMoney(totalSettledSpend)}
           </span>
         </div>
-        <div className="surface-card rounded-2xl p-4 flex flex-col gap-1">
+        <div className="glass-panel rounded-2xl p-4 flex flex-col gap-1">
           <span className="text-xs font-medium text-muted flex items-center gap-1.5">
             <Store size={14} className="text-success" /> Rooms hosted
           </span>

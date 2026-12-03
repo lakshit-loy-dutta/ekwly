@@ -45,27 +45,19 @@
 - [x] **Stage 6B (DB Performance, RPCs & Fair-Use Guard):** Deployed `20261201000002_stage6b_perf_rpcs_and_fairuse.sql` (`idx_claims_member_id`, `idx_sessions_venue_name_norm`, `CHECK` constraints, 300/mo Pro fair-use scan ceiling, `get_personal_category_audit` RPC, `get_friend_dossier` RPC) (`AUD-13`, `AUD-22`), and unified `PwaUpdater` into a single React root (`AUD-33`).
 - [x] **Stage 6C (Hardware QA Bugfixes):** Fixed Android double-IME keyboard padding in `MainActivity.java` & `BottomSheet.tsx`, added `UserAvatar.tsx` (`referrerPolicy="no-referrer"`) fixing native Google avatars, routed legal pages to `@capacitor/browser` on native, and added instant export loading spinners on all PDF/Bento buttons.
 
-## Stage 7 — Failsafe Magic Scan, Update Pipeline, 120Hz Glassmorphism & UX Polish (NEXT)
+## Stage 7 — Failsafe Magic Scan, Update Pipeline, 120Hz Glassmorphism & UX Polish (COMPLETE)
 
-- [ ] **Stage 7A (Failsafe Multi-Provider OCR + 2-Tier Update Pipeline):**
-  - Upgrade `scan-receipt/index.ts` to a **multi-provider failsafe pipeline**: Gemini (`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` at `thinkingLevel: 'LOW'`) → automatic cross-provider fallback to **OpenRouter** (`openrouter/free` at ₹0 or `inclusionai/ling-3.0-flash-vl` / `anthropic/claude-haiku-5.5` with reasoning off); add in-memory 1-tap **"Retry scan"** + manual fallback in `MagicScanner.tsx`.
-  - Fix `PwaUpdater.tsx`, `astro.config.mjs`, and `deploy.yml`: embed actual git SHA + `nativeBuild` (`versionCode`), add `minNativeBuild` / `latestNativeBuild` / `apkUrl` to `version.json`, block JS OTA on incompatible native binaries or local dev builds, prompt GitHub Releases APK download when native plugins change, and clearly distinguish Web SW vs. Native OTA vs. APK Binary updates (`AUD-10`).
-  - Fix `scripts/export-audit-pack.mjs` Pack 3 globs to include `src/components/{home,friends,trips}/**`.
-- [ ] **Stage 7B (120Hz Native Engine & 4-Tier Glassmorphism Foundation):**
-  - Patch `MainActivity.java` (`scripts/configure-native.mjs`) to request highest available display refresh rate (`preferredDisplayModeId`) for locked 120Hz WebView animations on Android.
-  - Add fixed ambient azure light mesh (`AppRouter.tsx`) + 4-tier glass tokens (`.glass-panel` for focal cards & BottomSheets, pseudo-glass `.surface-card` for 120fps scrolling lists) in `src/styles/components.css`.
-  - Remove full-screen `backdrop-blur-xs` from `BottomSheet` scrim, convert all `width`/`transition-all` animations (`Analytics`, `CollectionTray`, `SpotlightTour`, `utils.ts`, `BrandLoader`) to GPU-composited `transform`/`scaleX`/`opacity` (maximizing 120Hz parity across Android, PWA, and iOS).
-- [ ] **Stage 7C (Dashboard, Login & Trip/Night Out UX Overhaul):**
-  - Redesign `Home.tsx`: calm glass Balance Card, 2-tile `Scan / Join` + `New Trip / Night Out`, 3-mode `layoutId` spring switcher (**`Bills` | `Night Outs` | `Trips`**), pinned `In progress` drafts inside `Bills`, venue-first titles with zero `#MX4TVA` hashes, and filter out child trip stops from standalone `Bills`.
-  - Upgrade `BottomDock` `+` button into a 3-way Create Sheet (**Split a Bill**, **Start a Night Out**, **Plan a Trip**); embed manual Room/Trip ID & PIN entry directly inside `QrScannerModal`.
-  - Overhaul `CreateTripSheet.tsx` copy (**Trip** vs. **Night Out**, plain-English descriptions, remove `autoFocus`, clearer crew & bill-link UI) and remove `"— Stop"` auto-naming in `AppRouter.tsx` so venue names take priority.
-  - Redesign `Auth.tsx` (remove AI feature pill badges, add tilted floating mini-receipt hero visual + frosted glass auth card with collapsible email input).
-  - Fix non-host receipt affordances on `ThermalReceiptCard.tsx` and add a subtle solo-scan prompt to add friends/squads.
-- [ ] **Stage 7D (Brand Loader & Micro-Interaction Choreography):**
-  - Utilize all 4 `BrandLoader` modes (`lockin` boot/room entry, `equalizer` ledger/trip sync & export overlay, `scan` OCR, `success` brief confirmation overlay on lock/settle/import).
-  - Add contextual directional view transitions (`AppRouter.tsx`), `layoutId` spring pills on `DiscountsSheet` & `QuickExpenseSheet`, spring `ToggleSwitch`, tactile chip springs (`ReceiptItemRow`), subtle staggered list entrances, and unify residual uppercase micro-labels.
+- [x] **Stage 7A (Failsafe ₹0 Multi-Provider OCR + 2-Tier Update Pipeline):** Upgraded `scan-receipt` with live NDJSON progress streaming, fault attribution + copyable diagnostic trace, and Gemini (`thinkingLevel: 'LOW'`) → OpenRouter (`openrouter/free` at ₹0) cross-provider fallback; upgraded `MagicScanner.tsx` with live step progress & 1-tap retry; fixed 2-tier `PwaUpdater.tsx` + `deploy.yml` (`minNativeBuild`, `apkUrl`, `'dev'` build protection); fixed `export-audit-pack.mjs` globs (`AUD-10`, `AUD-24`).
+- [x] **Stage 7B (120Hz Native Engine & 4-Tier Glassmorphism Foundation):** Patched `MainActivity.java` `preferredDisplayModeId` for locked 120Hz WebView rendering, added fixed `.ambient-mesh` + `.glass-panel` / `.glass-hero` / pseudo-glass `.surface-card` tiers, stripped full-screen scrim blur, and converted `width`/`transition-all` animations to GPU `scaleX`/`transform`.
+- [x] **Stage 7C (Dashboard, Login & Trip/Night Out UX Overhaul):** Hardened default RPC grants (`20261202000001_revoke_default_rpc_grants.sql`), redesigned `Home.tsx` (`Bills | Night Outs | Trips` spring switcher, `.glass-hero` Balance Card, 2 glass quick tiles, `JoinRoomSheet`, pinned `In progress` drafts, venue-first titles), upgraded `BottomDock` `+` into 3-way Create Sheet, rewrote `CreateTripSheet` (`Trip` vs. `Night out`), redesigned `Auth.tsx` (floating mini-receipt + frosted auth card), and fixed non-host receipt affordances + solo-scan prompt.
+- [x] **Stage 7D (Brand Loader & Micro-Interaction Choreography):** Activated all 4 `BrandLoader` modes (`lockin`, `equalizer`, `scan`, and `SuccessPulse` `success` overlay), added directional view transitions (`AppRouter`), spring `ToggleSwitch`, `layoutId` pills on `DiscountsSheet` & `QuickExpenseSheet`, tactile chips on `ReceiptItemRow`, `.glass-panel`/`.glass-hero` on KPI & hero cards, and unified typography.
 
-## Stage 8 — Distribution, Billing Readiness & Post-v1.0 Enhancements
+## Stage 8 — Distribution, Billing Readiness & Post-v1.0 Enhancements (NEXT)
 
-- [ ] **Direct Android Distribution & Store Readiness:** Automate signed `Ekwly.apk` publishing to GitHub Releases on version tags (`build-native.yml`), add build flag for direct-APK Razorpay vs. Play Billing / StoreKit 2 (`AUD-09`), attach Pay-As-You-Go billing on Google AI Studio + seed OpenRouter fallback balance, and run full physical Android & iOS QA (`AUD-10`).
-- [ ] **Cross-Device & Desktop Enhancements:** Migrate `SavedSquads` from `localStorage` to Supabase for PWA/Android/iOS sync, add Desktop & Tablet 2-Column Split-Screen Workbench (`max-w-6xl lg:grid-cols-12`), and optionally adopt generated `database.types.ts` + TanStack Query.
+- [ ] **Direct Android Distribution & Store Readiness (₹0 Until Revenue):**
+  - Automate signed `Ekwly.apk` publishing to GitHub Releases on version tags (`build-native.yml`) so Tier 2 native binary updates resolve cleanly at ₹0 cost.
+  - Add a build-time distribution flag (`VITE_NATIVE_STORE_BUILD`) to allow direct-APK Razorpay UPI checkout while keeping Google Play Billing / StoreKit 2 gated for store submissions (`AUD-09`).
+  - Complete final physical Android & iOS hardware QA (`AUD-10`), and switch Gemini / OpenRouter keys to Pay-As-You-Go tiers once Pro revenue begins flowing.
+- [ ] **Cross-Device & Desktop Enhancements:**
+  - Migrate `SavedSquads` from `localStorage` to Supabase (`profile` or `squads` table) for seamless PWA/Android/iOS sync.
+  - Add Desktop & Tablet 2-Column Split-Screen Workbench (`max-w-6xl lg:grid-cols-12`), and optionally adopt generated `database.types.ts` + TanStack Query.
