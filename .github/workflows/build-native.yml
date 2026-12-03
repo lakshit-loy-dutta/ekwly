@@ -1,7 +1,13 @@
 name: Build Native Android APK & iOS IPA
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -31,21 +37,54 @@ jobs:
         env:
           PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
           PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+          PUBLIC_RAZORPAY_KEY_ID: ${{ secrets.PUBLIC_RAZORPAY_KEY_ID }}
           CAPACITOR_BUILD: 'true'
+          GITHUB_SHA: ${{ github.sha }}
         run: |
           pnpm install --frozen-lockfile
+          pnpm test
+          pnpm check
+          pnpm lint
           pnpm astro build
           if [ ! -d "android" ]; then pnpm cap add android; fi
           pnpm cap sync android
-          node scripts/configure-native.mjs apk-debug
 
-      - name: Upload Android APK
+      - name: Compile Android APK (Signed Release if Keystore Configured, else Debug)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          EKWLY_KEYSTORE_PASS: ${{ secrets.EKWLY_KEYSTORE_PASS }}
+          EKWLY_KEY_ALIAS: ${{ secrets.EKWLY_KEY_ALIAS }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$EKWLY_KEYSTORE_PASS" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/ekwly-upload-key.jks
+            node scripts/configure-native.mjs apk-release
+          else
+            echo "Keystore secrets not configured; compiling debug APK."
+            node scripts/configure-native.mjs apk-debug
+          fi
+
+      - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ekwly-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ekwly-android-apk
+          path: dist/native/Ekwly.apk
+
+      - name: Publish Ekwly.apk to GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/native/Ekwly.apk --clobber
+          else
+            gh release create "$TAG" dist/native/Ekwly.apk \
+              --title "Ekwly $TAG" \
+              --notes "Signed Android APK release for Ekwly $TAG. Web PWA & OTA updates deploy automatically via GitHub Pages."
+          fi
 
   build-ios:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -67,6 +106,8 @@ jobs:
           PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
           PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
           CAPACITOR_BUILD: 'true'
+          VITE_NATIVE_STORE_BUILD: 'true'
+          GITHUB_SHA: ${{ github.sha }}
         run: |
           pnpm install --frozen-lockfile
           pnpm astro build

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ListOrdered, Receipt, Wallet, Zap } from 'lucide-react';
@@ -59,10 +59,24 @@ export default function TripWorkspace({
   const [showQuickExpense, setShowQuickExpense] = useState(false);
   const [showCrewSheet, setShowCrewSheet] = useState(false);
   const [showDeleteTripConfirm, setShowDeleteTripConfirm] = useState(false);
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
 
   useEffect(() => {
     setHeaderSlotEl(document.getElementById('ekwly-header-subnav'));
   }, []);
+
+  useEffect(() => {
+    if (!tripId || typeof window === 'undefined') return;
+    const onDeleted = (e: Event) => {
+      const custom = e as CustomEvent<{ tripId?: string }>;
+      if (!custom.detail?.tripId || custom.detail.tripId === tripId) {
+        onExitRef.current();
+      }
+    };
+    window.addEventListener('ekwly:trip-deleted', onDeleted);
+    return () => window.removeEventListener('ekwly:trip-deleted', onDeleted);
+  }, [tripId]);
 
   if (isLoading) {
     return <BrandLoader state="equalizer" label="Syncing group ledger..." fullScreen />;
@@ -94,8 +108,9 @@ export default function TripWorkspace({
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
+  // Mobile/Tablet 2-Tab Switcher (Hidden on lg: Desktop Split-Screen where both panels show side by side)
   const tabSwitcher = (
-    <div className="px-4 pb-2.5 pt-0.5">
+    <div className="px-4 pb-2.5 pt-0.5 lg:hidden">
       <div className="bg-page/60 border border-border rounded-2xl p-1 grid grid-cols-2 gap-1 relative">
         <button
           type="button"
@@ -135,6 +150,46 @@ export default function TripWorkspace({
     </div>
   );
 
+  const timelineNode = (
+    <TripTimelineTab
+      trip={trip}
+      isHost={isHost}
+      currentUserId={currentUserId}
+      crew={tripMembers}
+      analytics={analytics}
+      onOpenCrew={() => setShowCrewSheet(true)}
+      onAddVenueBill={() => onCreateVenueBillInTrip(trip.id, trip.name)}
+      onAddQuickExpense={() => setShowQuickExpense(true)}
+      onOpenSession={onOpenSession}
+      onLinkExistingBill={actions.linkBillToTrip}
+      onUnlinkBill={actions.unlinkBillFromTrip}
+      onDeleteStop={actions.deleteStop}
+      onChangeGroupingMode={(mode) => actions.updateTripSettings({ grouping_mode: mode })}
+      onRequestDeleteTrip={() => setShowDeleteTripConfirm(true)}
+    />
+  );
+
+  const ledgerNode = (
+    <TripLedgerTab
+      trip={trip}
+      isHost={isHost}
+      currentUserId={currentUserId}
+      analytics={analytics}
+      upiMap={upiMap}
+      onManualUpiSaved={actions.setManualUpi}
+      onSettlePair={actions.settlePair}
+      onSettleEntireTrip={actions.settleEntireTrip}
+      onExportTripBento={
+        onExportTripBento ? (refs) => onExportTripBento(trip, analytics, upiMap, refs) : undefined
+      }
+      onExportTripPdf={
+        onExportTripPdf
+          ? (mode, refs) => onExportTripPdf(mode, trip, analytics, upiMap, refs)
+          : undefined
+      }
+    />
+  );
+
   return (
     <div className="w-full flex flex-col flex-1 bg-transparent relative">
       <ConfirmSheet
@@ -151,102 +206,80 @@ export default function TripWorkspace({
       />
       {headerSlotEl ? createPortal(tabSwitcher, headerSlotEl) : tabSwitcher}
 
-      <AnimatePresence mode="wait" initial={false}>
-        {activeTab === 'stops' ? (
-          <motion.div
-            key="stops"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14 }}
-            className="flex flex-col flex-1"
-          >
-            <TripTimelineTab
-              trip={trip}
-              isHost={isHost}
-              currentUserId={currentUserId}
-              crew={tripMembers}
-              analytics={analytics}
-              onOpenCrew={() => setShowCrewSheet(true)}
-              onAddVenueBill={() => onCreateVenueBillInTrip(trip.id, trip.name)}
-              onAddQuickExpense={() => setShowQuickExpense(true)}
-              onOpenSession={onOpenSession}
-              onLinkExistingBill={actions.linkBillToTrip}
-              onUnlinkBill={actions.unlinkBillFromTrip}
-              onDeleteStop={actions.deleteStop}
-              onChangeGroupingMode={(mode) => actions.updateTripSettings({ grouping_mode: mode })}
-              onRequestDeleteTrip={() => setShowDeleteTripConfirm(true)}
-            />
-          </motion.div>
-        ) : (
-          <motion.div
-            key="ledger"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14 }}
-            className="flex flex-col flex-1"
-          >
-            <TripLedgerTab
-              trip={trip}
-              isHost={isHost}
-              currentUserId={currentUserId}
-              analytics={analytics}
-              upiMap={upiMap}
-              onManualUpiSaved={actions.setManualUpi}
-              onSettlePair={actions.settlePair}
-              onSettleEntireTrip={actions.settleEntireTrip}
-              onExportTripBento={
-                onExportTripBento
-                  ? (refs) => onExportTripBento(trip, analytics, upiMap, refs)
-                  : undefined
-              }
-              onExportTripPdf={
-                onExportTripPdf
-                  ? (mode, refs) => onExportTripPdf(mode, trip, analytics, upiMap, refs)
-                  : undefined
-              }
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Mobile & Tablet Tabbed View (< lg) */}
+      <div className="flex flex-col flex-1 lg:hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          {activeTab === 'stops' ? (
+            <motion.div
+              key="stops"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              className="flex flex-col flex-1"
+            >
+              {timelineNode}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="ledger"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              className="flex flex-col flex-1"
+            >
+              {ledgerNode}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
-      {activeTab === 'stops' && (
-        <div className="fixed bottom-0 left-0 right-0 z-30 pointer-events-none flex justify-center px-4 pb-4 pb-safe">
-          <div className="pointer-events-auto w-full max-w-xl glass-dock rounded-3xl p-3 flex items-center justify-between gap-2 gpu-layer">
-            <div className="flex flex-col pl-2 min-w-0">
-              <span className="text-[0.7rem] font-medium text-muted truncate">
-                Total · {analytics.stops.length} {analytics.stops.length === 1 ? 'stop' : 'stops'}
-              </span>
-              <span className="text-lg font-extrabold text-main tabular-nums leading-tight">
-                <AnimatedNumber value={analytics.totalSpend} />
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  utils.haptic('light');
-                  setShowQuickExpense(true);
-                }}
-                className="h-10 px-3 rounded-2xl bg-page hover:bg-subtle text-main border border-border font-semibold text-xs flex items-center gap-1 active:scale-95 transition-transform"
-              >
-                <Zap size={14} className="text-primary" /> Quick
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  utils.haptic('medium');
-                  onCreateVenueBillInTrip(trip.id, trip.name);
-                }}
-                className="h-10 px-3.5 bg-primary hover:bg-primary-hover text-white rounded-2xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 active:scale-95 transition-transform"
-              >
-                <Receipt size={15} /> + Venue bill
-              </button>
-            </div>
+      {/* Desktop 2-Column Split-Screen View (>= lg) */}
+      <div className="hidden lg:grid lg:grid-cols-12 lg:gap-2 lg:items-start flex-1">
+        <div className="lg:col-span-7">{timelineNode}</div>
+        <div className="lg:col-span-5 lg:sticky lg:top-20">{ledgerNode}</div>
+      </div>
+
+      {/* Floating Bottom Action Dock (Always shown on Stops tab on mobile, and pinned neatly on desktop) */}
+      <div
+        className={`fixed bottom-0 left-0 right-0 z-30 pointer-events-none justify-center px-4 pb-4 pb-safe ${
+          activeTab === 'ledger' ? 'hidden lg:flex' : 'flex'
+        }`}
+      >
+        <div className="pointer-events-auto w-full max-w-xl glass-dock rounded-3xl p-3 flex items-center justify-between gap-2 gpu-layer">
+          <div className="flex flex-col pl-2 min-w-0">
+            <span className="text-[0.7rem] font-medium text-muted truncate">
+              Total · {analytics.stops.length} {analytics.stops.length === 1 ? 'stop' : 'stops'}
+            </span>
+            <span className="text-lg font-extrabold text-main tabular-nums leading-tight">
+              <AnimatedNumber value={analytics.totalSpend} />
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                utils.haptic('light');
+                setShowQuickExpense(true);
+              }}
+              className="h-10 px-3 rounded-2xl bg-page hover:bg-subtle text-main border border-border font-semibold text-xs flex items-center gap-1 active:scale-95 transition-transform"
+            >
+              <Zap size={14} className="text-primary" /> Quick
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                utils.haptic('medium');
+                onCreateVenueBillInTrip(trip.id, trip.name);
+              }}
+              className="h-10 px-3.5 bg-primary hover:bg-primary-hover text-white rounded-2xl font-semibold text-xs sm:text-sm flex items-center gap-1.5 active:scale-95 transition-transform"
+            >
+              <Receipt size={15} /> + Venue bill
+            </button>
           </div>
         </div>
-      )}
+      </div>
 
       <QuickExpenseSheet
         isOpen={showQuickExpense}

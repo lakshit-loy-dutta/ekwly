@@ -661,7 +661,13 @@ export default function AppRouter() {
         <PwaUpdater />
         <SuccessPulse />
         <div className="ambient-mesh" aria-hidden="true" />
-        <div className="w-full max-w-2xl mx-auto bg-transparent relative z-10 md:shadow-stripe md:border-x md:border-border min-h-screen md:min-h-[calc(100vh-64px)] flex flex-col no-scrollbar">
+        <div
+          className={`w-full mx-auto bg-transparent relative z-10 md:shadow-stripe md:border-x md:border-border min-h-screen md:min-h-[calc(100vh-64px)] flex flex-col no-scrollbar transition-[max-width] duration-200 ${
+            currentView === 'session' || currentView === 'trip'
+              ? 'max-w-2xl lg:max-w-5xl'
+              : 'max-w-2xl'
+          }`}
+        >
           <SpotlightTour
             isOpen={showTour}
             onClose={() => setShowTour(false)}

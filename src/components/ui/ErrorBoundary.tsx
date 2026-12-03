@@ -51,7 +51,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               Your bills and balances are safe. Reload to resume right where you left off.
             </p>
             {this.state.message && (
-              <p className="text-[0.68rem] font-mono text-muted/80 bg-page border border-border rounded-lg px-2.5 py-1.5 mt-2 break-words">
+              <p className="text-[0.68rem] font-mono text-muted/80 bg-page border border-border rounded-lg px-2.5 py-1.5 mt-2 wrap-break-word">
                 {this.state.message}
               </p>
             )}

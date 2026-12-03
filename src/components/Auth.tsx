@@ -117,7 +117,7 @@ export default function Auth({ onContinueAsGuest }: Props) {
           <div className="mb-3">
             <BrandWordmark height={44} />
           </div>
-          <p className="text-muted text-sm max-w-[17rem] leading-relaxed">
+          <p className="text-muted text-sm max-w-68 leading-relaxed">
             Fair bills, hangouts &amp; vacations, down to the last rupee.
           </p>
         </motion.div>
@@ -125,7 +125,7 @@ export default function Auth({ onContinueAsGuest }: Props) {
         {/* Visual Hero Anchor: Floating Tilted Mini Receipt (Show, Don't Tell) */}
         <motion.div
           variants={item}
-          className="w-full max-w-[18.5rem] mb-7 select-none pointer-events-none"
+          className="w-full max-w-74 mb-7 select-none pointer-events-none"
           aria-hidden="true"
         >
           <div className="glass-panel rounded-2xl p-4 -rotate-1 border-primary/20 flex flex-col gap-2.5">
