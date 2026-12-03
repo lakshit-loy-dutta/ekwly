@@ -118,7 +118,7 @@ export default function Auth({ onContinueAsGuest }: Props) {
             <BrandWordmark height={44} />
           </div>
           <p className="text-muted text-sm max-w-[17rem] leading-relaxed">
-            Fair restaurant &amp; trip splits, down to the last rupee.
+            Fair bills, hangouts &amp; vacations, down to the last rupee.
           </p>
         </motion.div>
 

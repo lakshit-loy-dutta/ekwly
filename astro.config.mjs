@@ -14,8 +14,8 @@ const [vMajor = 1, vMinor = 0, vPatch = 0] = appVersion
 const appNativeBuild = Number(
   process.env.EKWLY_VERSION_CODE || Math.max(1, vMajor * 10000 + vMinor * 100 + vPatch)
 );
-
 const isCapacitor = process.env.CAPACITOR_BUILD === 'true';
+const isNativeStoreBuild = process.env.VITE_NATIVE_STORE_BUILD === 'true';
 const basePath = isCapacitor ? '/' : '/ekwly';
 const startPath = isCapacitor ? '/' : '/ekwly/';
 const appBuildSha = process.env.GITHUB_SHA || process.env.APP_BUILD_SHA || 'dev';
@@ -54,6 +54,7 @@ export default defineConfig({
       __APP_BUILD_SHA__: JSON.stringify(appBuildSha),
       __APP_VERSION__: JSON.stringify(appVersion),
       __APP_NATIVE_BUILD__: JSON.stringify(appNativeBuild),
+      __IS_NATIVE_STORE_BUILD__: JSON.stringify(isNativeStoreBuild),
     },
     plugins: [tailwindcss(), ...(isCapacitor ? [capacitorPwaStubPlugin()] : [])],
     build: {

@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { supabase } from '../supabase';
 import { showToast, utils } from '../utils';
-import { enqueueMutation } from './offlineQueue';
+import { enqueueMutation, enqueueRpc } from './offlineQueue';
 import type { BillItem, SessionLedgerRow, TaxPreset, Transaction } from '../types';
 import type { DBMember, DBClaim, SessionRules } from '../useSession';
 
@@ -85,7 +85,6 @@ export function useSessionMutations(deps: MutationDeps) {
             : undefined,
       };
       Object.keys(payload).forEach((key) => payload[key] === undefined && delete payload[key]);
-
       if (!navigator.onLine) {
         enqueueMutation('sessions', 'UPDATE', payload, { id: sessionId });
         return;
@@ -100,7 +99,6 @@ export function useSessionMutations(deps: MutationDeps) {
     const addTaxPresetToDB = async (preset: TaxPreset) => {
       if (!sessionId) return;
       setTaxPresets((prev) => [...prev, preset]);
-
       const payload = {
         id: preset.id,
         session_id: sessionId,
@@ -108,7 +106,6 @@ export function useSessionMutations(deps: MutationDeps) {
         rate: preset.rate,
         split: preset.split,
       };
-
       if (!navigator.onLine) {
         enqueueMutation('tax_presets', 'UPSERT', payload);
         return;
@@ -127,7 +124,6 @@ export function useSessionMutations(deps: MutationDeps) {
         const uniqueNew = presets.filter((p) => !existingIds.has(p.id));
         return [...prev, ...uniqueNew];
       });
-
       const payloads = presets.map((p) => ({
         id: p.id,
         session_id: sessionId,
@@ -135,12 +131,10 @@ export function useSessionMutations(deps: MutationDeps) {
         rate: p.rate,
         split: p.split,
       }));
-
       if (!navigator.onLine) {
         enqueueMutation('tax_presets', 'UPSERT', payloads);
         return;
       }
-
       const { error } = await supabase.from('tax_presets').insert(payloads);
       if (error) {
         const addedIds = new Set(presets.map((p) => p.id));
@@ -153,7 +147,6 @@ export function useSessionMutations(deps: MutationDeps) {
       if (!sessionId) return;
       const prevPresets = latestRef.current.taxPresets;
       setTaxPresets((prev) => prev.filter((t) => t.id !== id));
-
       if (!navigator.onLine) {
         enqueueMutation('tax_presets', 'DELETE', null, { id });
         return;
@@ -184,7 +177,6 @@ export function useSessionMutations(deps: MutationDeps) {
       if (currentMembers.some((m) => m.name.toLowerCase() === trimmed.toLowerCase())) {
         return showToast('Name must be unique.', 'error');
       }
-
       const newMember: DBMember = {
         id: utils.generateId(),
         session_id: sessionId,
@@ -192,14 +184,11 @@ export function useSessionMutations(deps: MutationDeps) {
         user_id: overrideUserId || null,
         paid_amount: 0,
       };
-
       setMembers((prev) => [...prev, newMember]);
-
       if (!navigator.onLine) {
         enqueueMutation('members', 'UPSERT', newMember);
         return newMember;
       }
-
       const { error } = await supabase.from('members').insert(newMember);
       if (error) {
         setMembers((prev) => prev.filter((m) => m.id !== newMember.id));
@@ -217,17 +206,14 @@ export function useSessionMutations(deps: MutationDeps) {
       const existingUserIds = new Set(
         currentMembers.map((m) => m.user_id).filter((id): id is string => Boolean(id))
       );
-
       const toInsert: DBMember[] = [];
       for (const person of people) {
         const trimmed = person.name.trim();
         if (!trimmed) continue;
         if (person.user_id && existingUserIds.has(person.user_id)) continue;
         if (existingNames.has(trimmed.toLowerCase())) continue;
-
         existingNames.add(trimmed.toLowerCase());
         if (person.user_id) existingUserIds.add(person.user_id);
-
         toInsert.push({
           id: utils.generateId(),
           session_id: sessionId,
@@ -236,16 +222,12 @@ export function useSessionMutations(deps: MutationDeps) {
           paid_amount: 0,
         });
       }
-
       if (toInsert.length === 0) return 0;
-
       setMembers((prev) => [...prev, ...toInsert]);
-
       if (!navigator.onLine) {
         enqueueMutation('members', 'UPSERT', toInsert);
         return toInsert.length;
       }
-
       const { error } = await supabase.from('members').insert(toInsert);
       if (error) {
         const addedIds = new Set(toInsert.map((m) => m.id));
@@ -259,15 +241,12 @@ export function useSessionMutations(deps: MutationDeps) {
     const removeMemberFromDB = async (memberId: string) => {
       if (!sessionId) return;
       const memberBackup = latestRef.current.members.find((m) => m.id === memberId);
-
       setMembers((prev) => prev.filter((m) => m.id !== memberId));
       setClaims((prev) => prev.filter((c) => c.member_id !== memberId));
-
       if (!navigator.onLine) {
         enqueueMutation('members', 'DELETE', null, { id: memberId });
         return;
       }
-
       const { error } = await supabase.from('members').delete().eq('id', memberId);
       if (error && memberBackup) {
         setMembers((prev) => [...prev, memberBackup]);
@@ -287,7 +266,6 @@ export function useSessionMutations(deps: MutationDeps) {
       }
       const prevMembers = latestRef.current.members;
       setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, user_id: user.id } : m)));
-
       if (!navigator.onLine) {
         enqueueMutation('members', 'UPDATE', { user_id: user.id }, { id: memberId });
         showToast('Profile linked (pending sync).', 'success');
@@ -311,7 +289,6 @@ export function useSessionMutations(deps: MutationDeps) {
       setMembers((prev) =>
         prev.map((m) => (m.id === memberId ? { ...m, paid_amount: amount } : m))
       );
-
       if (!navigator.onLine) {
         enqueueMutation('members', 'UPDATE', { paid_amount: amount }, { id: memberId });
         return;
@@ -335,7 +312,6 @@ export function useSessionMutations(deps: MutationDeps) {
       setMembers((prev) =>
         prev.map((m) => (amountMap.has(m.id) ? { ...m, paid_amount: amountMap.get(m.id)! } : m))
       );
-
       const payloads = prevMembers
         .filter((m) => amountMap.has(m.id))
         .map((m) => ({
@@ -345,12 +321,10 @@ export function useSessionMutations(deps: MutationDeps) {
           user_id: m.user_id || null,
           paid_amount: amountMap.get(m.id)!,
         }));
-
       if (!navigator.onLine) {
         enqueueMutation('members', 'UPSERT', payloads);
         return;
       }
-
       const { error } = await supabase.from('members').upsert(payloads);
       if (error) {
         setMembers(prevMembers);
@@ -368,7 +342,6 @@ export function useSessionMutations(deps: MutationDeps) {
         value,
       };
       const isEmpty = !value || value.trim() === '' || value === '0';
-
       setClaims((prev) => {
         if (isEmpty) return prev.filter((c) => !(c.member_id === memberId && c.item_id === itemId));
         const exists = prev.some((c) => c.member_id === memberId && c.item_id === itemId);
@@ -376,7 +349,6 @@ export function useSessionMutations(deps: MutationDeps) {
           ? prev.map((c) => (c.member_id === memberId && c.item_id === itemId ? newClaim : c))
           : [...prev, newClaim];
       });
-
       if (!navigator.onLine) {
         if (isEmpty) {
           enqueueMutation('claims', 'DELETE', null, { member_id: memberId, item_id: itemId });
@@ -385,7 +357,6 @@ export function useSessionMutations(deps: MutationDeps) {
         }
         return;
       }
-
       if (isEmpty) {
         const { error } = await supabase
           .from('claims')
@@ -406,6 +377,80 @@ export function useSessionMutations(deps: MutationDeps) {
       }
     };
 
+    /**
+     * Atomic multiplayer dish-claim toggle (AUD-37).
+     * Optimistically updates local UI at 120Hz, then calls row-locked Postgres `toggle_item_claim`
+     * so concurrent taps from multiple phones never overwrite each other.
+     * Pass memberId = null to atomically toggle "All".
+     */
+    const toggleItemClaimInDB = async (itemId: string, memberId: string | null) => {
+      if (!sessionId) return;
+      const currentMembers = latestRef.current.members;
+      const targetItem = latestRef.current.items.find((i) => i.id === itemId);
+      if (!targetItem || currentMembers.length === 0) return;
+
+      const prevClaims = latestRef.current.claims;
+      const currentlyClaimedIds = currentMembers
+        .filter((m) => {
+          const row = prevClaims.find((c) => c.item_id === itemId && c.member_id === m.id);
+          return utils.parseQty(row?.value) > 0;
+        })
+        .map((m) => m.id);
+
+      let nextClaimedIds: string[];
+      if (memberId === null) {
+        const allClaimed = currentlyClaimedIds.length === currentMembers.length;
+        nextClaimedIds = allClaimed ? [] : currentMembers.map((m) => m.id);
+      } else {
+        nextClaimedIds = currentlyClaimedIds.includes(memberId)
+          ? currentlyClaimedIds.filter((id) => id !== memberId)
+          : [...currentlyClaimedIds, memberId];
+      }
+
+      const nextFrac =
+        nextClaimedIds.length > 0
+          ? utils.getFractionString(targetItem.qty, nextClaimedIds.length)
+          : '';
+
+      // Optimistic local state update
+      setClaims((prev) => {
+        const withoutItem = prev.filter((c) => c.item_id !== itemId);
+        if (!nextFrac) return withoutItem;
+        const nextRows: DBClaim[] = nextClaimedIds.map((mid) => ({
+          session_id: sessionId,
+          item_id: itemId,
+          member_id: mid,
+          value: nextFrac,
+        }));
+        return [...withoutItem, ...nextRows];
+      });
+
+      if (!navigator.onLine) {
+        enqueueRpc('toggle_item_claim', {
+          p_session_id: sessionId,
+          p_item_id: itemId,
+          p_member_id: memberId,
+        });
+        return;
+      }
+
+      const { data, error } = await supabase.rpc('toggle_item_claim', {
+        p_session_id: sessionId,
+        p_item_id: itemId,
+        p_member_id: memberId,
+      });
+
+      if (error) {
+        setClaims(prevClaims);
+        showToast(error.message || 'Could not update item split.', 'error');
+        return;
+      }
+
+      // Reconcile this item's claims with the authoritative row-locked Postgres result
+      const authoritativeRows = Array.isArray(data) ? (data as DBClaim[]) : [];
+      setClaims((prev) => [...prev.filter((c) => c.item_id !== itemId), ...authoritativeRows]);
+    };
+
     const batchUpdateClaimsInDB = async (
       claimUpdates: { memberId: string; itemId: string; value: string }[]
     ) => {
@@ -413,13 +458,11 @@ export function useSessionMutations(deps: MutationDeps) {
       const prevClaims = latestRef.current.claims;
       const newClaims: DBClaim[] = [];
       const toDelete: { member_id: string; item_id: string }[] = [];
-
       claimUpdates.forEach(({ memberId, itemId, value }) => {
         const isEmpty = !value || value.trim() === '' || value === '0';
         if (isEmpty) toDelete.push({ member_id: memberId, item_id: itemId });
         else newClaims.push({ session_id: sessionId, member_id: memberId, item_id: itemId, value });
       });
-
       setClaims((prev) => {
         let updated = [...prev];
         toDelete.forEach((del) => {
@@ -441,22 +484,18 @@ export function useSessionMutations(deps: MutationDeps) {
         });
         return updated;
       });
-
       if (!navigator.onLine) {
         if (newClaims.length > 0)
           enqueueMutation('claims', 'UPSERT', newClaims, 'item_id,member_id');
         for (const del of toDelete) enqueueMutation('claims', 'DELETE', null, del);
         return;
       }
-
       const dbTasks: PromiseLike<{ error: { message?: string } | null }>[] = [];
-
       if (newClaims.length > 0) {
         dbTasks.push(
           supabase.from('claims').upsert(newClaims, { onConflict: 'item_id,member_id' })
         );
       }
-
       if (toDelete.length > 0) {
         const byItem = new Map<string, string[]>();
         for (const del of toDelete) {
@@ -475,7 +514,6 @@ export function useSessionMutations(deps: MutationDeps) {
           );
         }
       }
-
       const results = await Promise.all(dbTasks);
       const failed = results.find((r) => r?.error);
       if (failed?.error) {
@@ -487,7 +525,6 @@ export function useSessionMutations(deps: MutationDeps) {
     const addItemToDB = async (item: BillItem) => {
       if (!sessionId) return;
       setItems((prev) => [...prev, item]);
-
       const payload = {
         id: item.id,
         session_id: sessionId,
@@ -500,12 +537,10 @@ export function useSessionMutations(deps: MutationDeps) {
         discount_value: item.discountValue || 0,
         tax_preset_id: item.taxPresetId || null,
       };
-
       if (!navigator.onLine) {
         enqueueMutation('items', 'UPSERT', payload);
         return;
       }
-
       const { error } = await supabase.from('items').insert(payload);
       if (error) {
         setItems((prev) => prev.filter((i) => i.id !== item.id));
@@ -516,7 +551,6 @@ export function useSessionMutations(deps: MutationDeps) {
     const addItemsBatchToDB = async (newItems: BillItem[]) => {
       if (!sessionId || newItems.length === 0) return;
       setItems((prev) => [...prev, ...newItems]);
-
       const payloads = newItems.map((item) => ({
         id: item.id,
         session_id: sessionId,
@@ -529,12 +563,10 @@ export function useSessionMutations(deps: MutationDeps) {
         discount_value: item.discountValue || 0,
         tax_preset_id: item.taxPresetId || null,
       }));
-
       if (!navigator.onLine) {
         enqueueMutation('items', 'UPSERT', payloads);
         return;
       }
-
       const { error } = await supabase.from('items').insert(payloads);
       if (error) {
         const addedIds = new Set(newItems.map((i) => i.id));
@@ -547,7 +579,6 @@ export function useSessionMutations(deps: MutationDeps) {
       if (!sessionId) return;
       const prevPresets = latestRef.current.taxPresets;
       setTaxPresets(newPresets);
-
       if (!navigator.onLine) {
         enqueueMutation('tax_presets', 'DELETE', null, { session_id: sessionId });
         if (newPresets.length > 0) {
@@ -565,7 +596,6 @@ export function useSessionMutations(deps: MutationDeps) {
         }
         return;
       }
-
       const { error } = await supabase.rpc('replace_session_tax_presets', {
         p_session_id: sessionId,
         p_presets: newPresets,
@@ -580,7 +610,6 @@ export function useSessionMutations(deps: MutationDeps) {
       if (!sessionId) return;
       const prevItems = latestRef.current.items;
       setItems((prev) => prev.map((i) => (i.id === item.id ? item : i)));
-
       const payload = {
         name: item.name,
         qty: item.qty,
@@ -591,7 +620,6 @@ export function useSessionMutations(deps: MutationDeps) {
         discount_value: item.discountValue || 0,
         tax_preset_id: item.taxPresetId || null,
       };
-
       if (!navigator.onLine) {
         enqueueMutation('items', 'UPDATE', payload, { id: item.id });
         return;
@@ -608,7 +636,6 @@ export function useSessionMutations(deps: MutationDeps) {
       const prevItems = latestRef.current.items;
       const updateMap = new Map(updatedItems.map((i) => [i.id, i]));
       setItems((prev) => prev.map((i) => updateMap.get(i.id) || i));
-
       const payloads = updatedItems.map((item) => ({
         id: item.id,
         session_id: sessionId,
@@ -621,7 +648,6 @@ export function useSessionMutations(deps: MutationDeps) {
         discount_value: item.discountValue || 0,
         tax_preset_id: item.taxPresetId || null,
       }));
-
       if (!navigator.onLine) {
         enqueueMutation('items', 'UPSERT', payloads);
         return;
@@ -636,15 +662,12 @@ export function useSessionMutations(deps: MutationDeps) {
     const removeItemFromDB = async (itemId: string) => {
       if (!sessionId) return;
       const itemBackup = latestRef.current.items.find((i) => i.id === itemId);
-
       setItems((prev) => prev.filter((i) => i.id !== itemId));
       setClaims((prev) => prev.filter((c) => c.item_id !== itemId));
-
       if (!navigator.onLine) {
         enqueueMutation('items', 'DELETE', null, { id: itemId });
         return;
       }
-
       const { error } = await supabase.from('items').delete().eq('id', itemId);
       if (error && itemBackup) {
         setItems((prev) => [...prev, itemBackup]);
@@ -661,7 +684,6 @@ export function useSessionMutations(deps: MutationDeps) {
         debtor_fallback_name: t.debtor_name,
         amount: t.amount,
       }));
-
       const { data, error } = await supabase.rpc('replace_session_ledger', {
         p_session_id: sessionId,
         p_entries: entries,
@@ -727,7 +749,6 @@ export function useSessionMutations(deps: MutationDeps) {
       setLedger((prev) =>
         prev.map((l) => (l.id === ledgerId ? { ...l, settled: !currentStatus } : l))
       );
-
       if (!navigator.onLine) {
         enqueueMutation('ledger', 'UPDATE', { settled: !currentStatus }, { id: ledgerId });
         return;
@@ -759,6 +780,7 @@ export function useSessionMutations(deps: MutationDeps) {
       removeMemberFromDB,
       claimMemberIdentity,
       updateClaimInDB,
+      toggleItemClaimInDB,
       batchUpdateClaimsInDB,
       updateMemberPaymentInDB,
       batchUpdateMemberPaymentsInDB,

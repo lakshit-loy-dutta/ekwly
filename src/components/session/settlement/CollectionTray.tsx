@@ -1,5 +1,4 @@
-import { useState, useRef } from 'react';
-import QRCode from 'react-qr-code';
+import { useState } from 'react';
 import {
   DownloadCloud,
   Home,
@@ -18,6 +17,7 @@ import {
   type CreditorQrEntry,
   type TransferQrEntry,
 } from '../../../lib/bentoReceipt';
+import { renderQrValueToSvgElement } from '../../../lib/qrCanvas';
 import type { CalculationResult } from '../../../lib/types';
 import type { DBMember } from '../../../lib/useSession';
 import { utils } from '../../../lib/utils';
@@ -52,8 +52,7 @@ export default function CollectionTray(props: Props) {
   const [exportingAction, setExportingAction] = useState<
     'bento' | 'pdf-download' | 'pdf-share' | null
   >(null);
-  const multiCreditorQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const personalNudgeQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [nudgingId, setNudgingId] = useState<string | null>(null);
 
   const uniqueUnsettledCreditors = (() => {
     const map = new Map<
@@ -80,22 +79,40 @@ export default function CollectionTray(props: Props) {
     return Array.from(map.values());
   })();
 
-  const collectQrSvgMap = () => {
-    const svgMap: Record<string, SVGElement | null> = {};
-    for (const c of uniqueUnsettledCreditors) {
-      svgMap[c.key] = multiCreditorQrRefs.current[c.key]?.querySelector('svg') || null;
-    }
-    return svgMap;
-  };
-
-  const collectTransferQrSvgMap = () => {
-    const svgMap: Record<string, SVGElement | null> = {};
-    for (const row of props.ledger) {
-      if (!row.settled) {
-        svgMap[row.id] = personalNudgeQrRefs.current[row.id]?.querySelector('svg') || null;
-      }
-    }
-    return svgMap;
+  const buildLazyQrMaps = async () => {
+    const creditorEntries = await Promise.all(
+      uniqueUnsettledCreditors.map(async (c) => {
+        const uri = `upi://pay?pa=${encodeURIComponent(c.upiId)}&pn=${encodeURIComponent(
+          c.creditorName
+        )}&cu=INR`;
+        return [c.key, await renderQrValueToSvgElement(uri, 200)] as const;
+      })
+    );
+    const unsettledWithUpi = props.ledger.filter((row) => {
+      if (row.settled) return false;
+      const key = row.creditor_id || `fallback:${row.creditor_name}`;
+      return Boolean(props.upiMap[key]);
+    });
+    const transferEntries =
+      unsettledWithUpi.length <= 4
+        ? await Promise.all(
+            unsettledWithUpi.map(async (row) => {
+              const key = row.creditor_id || `fallback:${row.creditor_name}`;
+              const upi = props.upiMap[key];
+              const exactUri = utils.buildUpiUrl({
+                upiId: upi,
+                payeeName: row.creditor_name,
+                amount: Number(row.amount),
+                note: props.venueName ? `Ekwly: ${props.venueName}` : 'Ekwly Split',
+              });
+              return [row.id, await renderQrValueToSvgElement(exactUri, 200)] as const;
+            })
+          )
+        : [];
+    return {
+      creditorQrMap: Object.fromEntries(creditorEntries) as Record<string, SVGElement | null>,
+      transferQrMap: Object.fromEntries(transferEntries) as Record<string, SVGElement | null>,
+    };
   };
 
   const totalExpected = props.ledger.reduce((sum, l) => sum + Number(l.amount), 0);
@@ -106,46 +123,6 @@ export default function CollectionTray(props: Props) {
 
   return (
     <div className="w-full flex flex-col pb-10">
-      {/* Hidden QR SVGs for Multi-Creditor Receipt Image, PDF & 1-on-1 Nudge Cards */}
-      <div className="hidden" aria-hidden="true">
-        {uniqueUnsettledCreditors.map((c) => {
-          const uri = `upi://pay?pa=${encodeURIComponent(c.upiId)}&pn=${encodeURIComponent(
-            c.creditorName
-          )}&cu=INR`;
-          return (
-            <div
-              key={c.key}
-              ref={(el) => {
-                multiCreditorQrRefs.current[c.key] = el;
-              }}
-            >
-              <QRCode value={uri} size={200} />
-            </div>
-          );
-        })}
-        {props.ledger.map((l) => {
-          const key = l.creditor_id || `fallback:${l.creditor_name}`;
-          const upi = props.upiMap[key];
-          if (!upi) return null;
-          const exactUri = utils.buildUpiUrl({
-            upiId: upi,
-            payeeName: l.creditor_name,
-            amount: Number(l.amount),
-            note: props.venueName ? `Ekwly: ${props.venueName}` : 'Ekwly Split',
-          });
-          return (
-            <div
-              key={l.id}
-              ref={(el) => {
-                personalNudgeQrRefs.current[l.id] = el;
-              }}
-            >
-              <QRCode value={exactUri} size={200} />
-            </div>
-          );
-        })}
-      </div>
-
       {/* Collection Progress Card */}
       <div className="mx-4 mt-2 glass-hero rounded-3xl p-6 text-white flex flex-col gap-3">
         <div className="flex items-center justify-between">
@@ -159,14 +136,12 @@ export default function CollectionTray(props: Props) {
             {Math.round(progress)}%
           </span>
         </div>
-
         <div className="text-3xl font-extrabold tabular-nums tracking-tight">
           {utils.formatMoney(totalCollected)}{' '}
           <span className="text-base text-white/70 font-semibold">
             / {utils.formatMoney(totalExpected)}
           </span>
         </div>
-
         <div className="w-full bg-black/25 h-2 rounded-full overflow-hidden">
           <div
             className="bg-success h-full w-full origin-left transition-transform duration-500 ease-out"
@@ -177,7 +152,7 @@ export default function CollectionTray(props: Props) {
 
       <SectionHeader
         title="Settlements"
-        helpText="Tap 'Show UPI QR' so friends at the table can scan your screen with GPay, PhonePe, or Paytm, or send a WhatsApp payment card."
+        helpText="Tap 'Show QR' so friends at the table can scan your screen with GPay, PhonePe, or Paytm, or send a WhatsApp payment card."
       />
 
       <div className="mx-4 surface-card rounded-2xl divide-y divide-border overflow-hidden">
@@ -221,6 +196,7 @@ export default function CollectionTray(props: Props) {
                   .trim()
                   .toLowerCase()
             );
+          const isNudgingRow = nudgingId === l.id;
 
           return (
             <div key={l.id} className="p-4 flex flex-col gap-3">
@@ -245,7 +221,6 @@ export default function CollectionTray(props: Props) {
                     {utils.formatMoney(Number(l.amount))}
                   </span>
                 </div>
-
                 {props.isHost || amICreditor ? (
                   <label className="flex items-center gap-2 cursor-pointer shrink-0">
                     <span
@@ -270,7 +245,6 @@ export default function CollectionTray(props: Props) {
                   </div>
                 )}
               </div>
-
               {!l.settled && (
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   {upiDeepLink && !amICreditor && (
@@ -297,25 +271,37 @@ export default function CollectionTray(props: Props) {
                   {(props.isHost || amICreditor) && (
                     <button
                       type="button"
-                      onClick={() => {
+                      disabled={isNudgingRow}
+                      onClick={async () => {
                         utils.haptic('light');
-                        const qrSvg =
-                          personalNudgeQrRefs.current[l.id]?.querySelector('svg') || null;
-                        exportPersonalNudgeImage({
-                          debtorName: l.debtor_name,
-                          creditorName: l.creditor_name,
-                          amount: Number(l.amount),
-                          venueName: props.venueName || props.receiptTitle,
-                          upiId: creditorUpi,
-                          memberBreakdown: debtorBreakdown || null,
-                          qrSvgElement: qrSvg,
-                          isReminder: false,
-                          whatsappTextUrl: whatsappUrl,
-                        });
+                        setNudgingId(l.id);
+                        try {
+                          const qrSvg = upiDeepLink
+                            ? await renderQrValueToSvgElement(upiDeepLink, 200)
+                            : null;
+                          await exportPersonalNudgeImage({
+                            debtorName: l.debtor_name,
+                            creditorName: l.creditor_name,
+                            amount: Number(l.amount),
+                            venueName: props.venueName || props.receiptTitle,
+                            upiId: creditorUpi,
+                            memberBreakdown: debtorBreakdown || null,
+                            qrSvgElement: qrSvg,
+                            isReminder: false,
+                            whatsappTextUrl: whatsappUrl,
+                          });
+                        } finally {
+                          setNudgingId(null);
+                        }
                       }}
-                      className="flex-1 min-w-32 h-9 px-3 bg-emerald-500/10 hover:bg-emerald-500/20 active:scale-95 text-emerald-500 border border-emerald-500/25 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                      className="flex-1 min-w-32 h-9 px-3 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-60 active:scale-95 text-emerald-500 border border-emerald-500/25 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <MessageCircle size={14} /> WhatsApp nudge
+                      {isNudgingRow ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <MessageCircle size={14} />
+                      )}
+                      WhatsApp nudge
                     </button>
                   )}
                 </div>
@@ -334,11 +320,12 @@ export default function CollectionTray(props: Props) {
             utils.haptic('medium');
             setExportingAction('bento');
             try {
+              const { creditorQrMap, transferQrMap } = await buildLazyQrMaps();
               const creditorQrList: CreditorQrEntry[] = uniqueUnsettledCreditors.map((c) => ({
                 creditorName: c.creditorName,
                 upiId: c.upiId,
                 totalReceivable: c.totalReceivable,
-                qrSvgElement: multiCreditorQrRefs.current[c.key]?.querySelector('svg') || null,
+                qrSvgElement: creditorQrMap[c.key] || null,
               }));
               const transferQrList: TransferQrEntry[] = props.ledger
                 .filter((row) => {
@@ -351,7 +338,7 @@ export default function CollectionTray(props: Props) {
                   creditorName: row.creditor_name,
                   upiId: props.upiMap[row.creditor_id || `fallback:${row.creditor_name}`],
                   amount: Number(row.amount),
-                  qrSvgElement: personalNudgeQrRefs.current[row.id]?.querySelector('svg') || null,
+                  qrSvgElement: transferQrMap[row.id] || null,
                 }));
               await exportBentoReceiptImage({
                 calculationResult: props.calculationResult,
@@ -378,7 +365,6 @@ export default function CollectionTray(props: Props) {
             </>
           )}
         </button>
-
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -387,12 +373,8 @@ export default function CollectionTray(props: Props) {
             onClick={async () => {
               setExportingAction('pdf-download');
               try {
-                await props.handleExportPDF(
-                  'download',
-                  props.upiMap,
-                  collectQrSvgMap(),
-                  collectTransferQrSvgMap()
-                );
+                const { creditorQrMap, transferQrMap } = await buildLazyQrMaps();
+                await props.handleExportPDF('download', props.upiMap, creditorQrMap, transferQrMap);
               } finally {
                 setExportingAction(null);
               }
@@ -412,12 +394,8 @@ export default function CollectionTray(props: Props) {
             onClick={async () => {
               setExportingAction('pdf-share');
               try {
-                await props.handleExportPDF(
-                  'share',
-                  props.upiMap,
-                  collectQrSvgMap(),
-                  collectTransferQrSvgMap()
-                );
+                const { creditorQrMap, transferQrMap } = await buildLazyQrMaps();
+                await props.handleExportPDF('share', props.upiMap, creditorQrMap, transferQrMap);
               } finally {
                 setExportingAction(null);
               }
@@ -431,7 +409,6 @@ export default function CollectionTray(props: Props) {
             {exportingAction === 'pdf-share' ? 'Preparing...' : 'Share PDF'}
           </button>
         </div>
-
         <button
           type="button"
           className="h-11 w-full bg-surface hover:bg-subtle text-main border border-border rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
@@ -439,7 +416,6 @@ export default function CollectionTray(props: Props) {
         >
           <Home size={16} className="text-muted" /> Back to dashboard
         </button>
-
         {props.isHost && (
           <button
             type="button"

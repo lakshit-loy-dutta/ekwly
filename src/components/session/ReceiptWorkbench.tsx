@@ -2,8 +2,12 @@ import { useState, useEffect } from 'react';
 import { ArrowRight, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useSessionContext } from '../../lib/SessionContext';
 import { useUserEntitlement } from '../../lib/entitlements';
+import { fetchSavedSquads } from '../../lib/squads';
+import { storage } from '../../lib/storage';
+import { swrCache } from '../../lib/swrCache';
+import { cacheKeys } from '../../lib/cacheKeys';
 import { utils, showToast } from '../../lib/utils';
-import type { BillItem, SavedSquad, SquadMember } from '../../lib/types';
+import type { BillItem, SavedSquad } from '../../lib/types';
 import SessionContextBar from './SessionContextBar';
 import ThermalReceiptCard from './ThermalReceiptCard';
 import AddItemSheet from './AddItemSheet';
@@ -22,9 +26,10 @@ interface Props {
 export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom }: Props) {
   const { isHost, items, currentUserId, actions, liveCalculation } = useSessionContext();
   const entitlement = useUserEntitlement(currentUserId);
-
-  const [savedSquads, setSavedSquads] = useState<SavedSquad[]>(() =>
-    utils.getSavedSquads(currentUserId)
+  const [savedSquads, setSavedSquads] = useState<SavedSquad[]>(
+    () =>
+      swrCache.get<SavedSquad[]>(cacheKeys.squads(currentUserId)) ||
+      storage.getLocalSquads(currentUserId)
   );
   const [showRosterSheet, setShowRosterSheet] = useState(false);
   const [showScannerDrawer, setShowScannerDrawer] = useState(false);
@@ -36,28 +41,24 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
   const [editingItem, setEditingItem] = useState<BillItem | null>(null);
 
   useEffect(() => {
-    setSavedSquads(utils.getSavedSquads(currentUserId));
+    let active = true;
+    fetchSavedSquads(currentUserId, !currentUserId).then((list) => {
+      if (active) setSavedSquads(list);
+    });
+    return () => {
+      active = false;
+    };
   }, [currentUserId]);
 
-  // Auto-populate pending Saved Squad if launched via 1-Tap Squad Split from Home
   useEffect(() => {
     if (!isHost || typeof window === 'undefined') return;
     const sId = new URLSearchParams(window.location.search).get('s');
     if (!sId) return;
-    const pendingKey = `ekwly_pending_squad_${sId}`;
-    const rawPending = localStorage.getItem(pendingKey);
-    if (!rawPending) return;
-    localStorage.removeItem(pendingKey);
-    try {
-      const parsedMembers = JSON.parse(rawPending) as SquadMember[];
-      if (Array.isArray(parsedMembers) && parsedMembers.length > 0) {
-        actions.addMembersBatchToDB(parsedMembers).then((count) => {
-          if (count > 0) showToast(`Added ${count} squad members to the table.`, 'success');
-        });
-      }
-    } catch {
-      // Ignore malformed storage entry
-    }
+    const pendingMembers = storage.takePendingSquad(sId);
+    if (!pendingMembers) return;
+    actions.addMembersBatchToDB(pendingMembers).then((count) => {
+      if (count > 0) showToast(`Added ${count} squad members to the table.`, 'success');
+    });
   }, [isHost, actions]);
 
   const handleApplySquad = async (squad: SavedSquad) => {
@@ -101,7 +102,6 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
         onApplySquad={handleApplySquad}
         onOpenRoster={() => setShowRosterSheet(true)}
       />
-
       <ThermalReceiptCard
         isProUser={entitlement.isPro}
         scansRemaining={entitlement.scansRemaining}
@@ -110,7 +110,6 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
         onEditItem={handleEditItem}
         onOpenRuleSheet={setActiveRuleSheet}
       />
-
       {isHost && (
         <div className="pt-2 flex justify-center">
           <button
@@ -123,7 +122,6 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
         </div>
       )}
 
-      {/* Floating Tab 1 Action Dock: Total + Scan + Add Item + Settle */}
       <div className="fixed bottom-0 left-0 right-0 z-30 pointer-events-none flex justify-center px-4 pb-4 pb-safe">
         <div className="pointer-events-auto w-full max-w-xl glass-dock rounded-3xl p-3 flex items-center justify-between gap-2.5 gpu-layer">
           <div className="flex flex-col pl-2 min-w-0">
@@ -134,7 +132,6 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
               <AnimatedNumber value={grandTotal} />
             </span>
           </div>
-
           <div className="flex items-center gap-1.5 shrink-0">
             {isHost && (
               <>
@@ -167,7 +164,6 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
         </div>
       </div>
 
-      {/* Drawers & Sheets */}
       <AddItemSheet
         isOpen={isItemSheetOpen}
         onClose={() => {
@@ -177,7 +173,6 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
         editingItem={editingItem}
         onOpenTaxes={() => setActiveRuleSheet('taxes')}
       />
-
       <TableRosterSheet
         isOpen={showRosterSheet}
         onClose={() => setShowRosterSheet(false)}
@@ -185,12 +180,10 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
         onSquadsChange={setSavedSquads}
         onApplySquad={handleApplySquad}
       />
-
       <WorkbenchRuleDrawers
         activeSheet={activeRuleSheet}
         onClose={() => setActiveRuleSheet(null)}
       />
-
       <BottomSheet
         isOpen={showScannerDrawer}
         onClose={() => setShowScannerDrawer(false)}
@@ -207,7 +200,6 @@ export default function ReceiptWorkbench({ onSwitchToSettle, onRequestDeleteRoom
           }}
         />
       </BottomSheet>
-
       <ProUpgradeSheet
         isOpen={showQuotaUpsellModal}
         onClose={() => setShowQuotaUpsellModal(false)}

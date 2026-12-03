@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { ChevronRight, Plus, Receipt, Sparkles } from 'lucide-react';
 import { useSessionContext } from '../../lib/SessionContext';
-import { mathEngine } from '../../lib/mathEngine';
+import { mathEngine, type ItemBreakdownResult } from '../../lib/mathEngine';
 import { utils } from '../../lib/utils';
 import type { BillItem } from '../../lib/types';
 import AnimatedNumber from '../ui/AnimatedNumber';
@@ -73,11 +73,76 @@ export default function ThermalReceiptCard({
   onEditItem,
   onOpenRuleSheet,
 }: Props) {
-  const { isHost, items, members, taxPresets, sessionRules, liveCalculation } = useSessionContext();
+  const {
+    isHost,
+    items,
+    members,
+    taxPresets,
+    sessionRules,
+    formattedClaims,
+    liveCalculation,
+    actions,
+  } = useSessionContext();
   const [expandedCustomSplitItemId, setExpandedCustomSplitItemId] = useState<string | null>(null);
 
   const gs = liveCalculation.globalSummary;
-  const preTaxMultiplier = mathEngine.computePreTaxMultiplier(items, gs.preTaxDiscountAmount);
+  const preTaxMultiplier = useMemo(
+    () => mathEngine.computePreTaxMultiplier(items, gs.preTaxDiscountAmount),
+    [items, gs.preTaxDiscountAmount]
+  );
+
+  const itemBreakdowns = useMemo(() => {
+    const map: Record<string, ItemBreakdownResult> = {};
+    for (const item of items) {
+      map[item.id] = mathEngine.calculateItemBreakdown(item, {
+        taxPresets,
+        isScApplicable: sessionRules.isScApplicable,
+        serviceChargeRate: sessionRules.serviceChargeRate,
+        scTaxPresetId: sessionRules.scTaxPresetId,
+        preTaxMultiplier,
+      });
+    }
+    return map;
+  }, [
+    items,
+    taxPresets,
+    sessionRules.isScApplicable,
+    sessionRules.serviceChargeRate,
+    sessionRules.scTaxPresetId,
+    preTaxMultiplier,
+  ]);
+
+  const claimsByItem = useMemo(() => {
+    const map: Record<string, Record<string, string>> = {};
+    for (const item of items) {
+      const perMember: Record<string, string> = {};
+      for (const m of members) {
+        const val = formattedClaims[m.id]?.[item.id];
+        if (val) perMember[m.id] = val;
+      }
+      map[item.id] = perMember;
+    }
+    return map;
+  }, [items, members, formattedClaims]);
+
+  const handleToggleCustom = useCallback((itemId: string) => {
+    setExpandedCustomSplitItemId((prev) => (prev === itemId ? null : itemId));
+  }, []);
+
+  const handleToggleMember = useCallback(
+    (itemId: string, memberId: string) => {
+      void actions.toggleItemClaimInDB(itemId, memberId);
+    },
+    [actions]
+  );
+
+  const handleToggleAll = useCallback(
+    (itemId: string) => {
+      void actions.toggleItemClaimInDB(itemId, null);
+    },
+    [actions]
+  );
+
   const hasActivePreTaxBillDiscount = gs.preTaxDiscountAmount > 0;
   const scPercent = Number((sessionRules.serviceChargeRate * 100).toFixed(2));
   const taxEntries = Object.entries(gs.taxBreakdown).filter(([, amount]) => amount > 0);
@@ -86,7 +151,6 @@ export default function ThermalReceiptCard({
     <div className="relative z-10">
       <ThermalReceiptSawtooth position="top" />
       <div className="pos-receipt px-4 py-5 flex flex-col gap-3">
-        {/* Clean Receipt Header (Zero novelty stars) */}
         <div className="flex flex-col items-center text-center pb-3 pos-double-line pt-1">
           <h3 className="text-base font-bold text-main tracking-tight">
             {sessionRules.venueName || 'Dining bill'}
@@ -102,7 +166,6 @@ export default function ThermalReceiptCard({
           </span>
         </div>
 
-        {/* Receipt Body: Empty State OR Live Line Items */}
         {items.length === 0 ? (
           <div className="py-6 text-center flex flex-col items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-page border border-border text-muted flex items-center justify-center">
@@ -147,13 +210,22 @@ export default function ThermalReceiptCard({
                   key={item.id}
                   item={item}
                   index={idx}
-                  preTaxMultiplier={preTaxMultiplier}
+                  isHost={isHost}
+                  members={members}
+                  taxPresets={taxPresets}
+                  isScApplicable={sessionRules.isScApplicable}
+                  serviceChargeRate={sessionRules.serviceChargeRate}
                   hasActivePreTaxBillDiscount={hasActivePreTaxBillDiscount}
+                  breakdown={itemBreakdowns[item.id]}
+                  itemClaims={claimsByItem[item.id] || {}}
                   isCustomOpen={expandedCustomSplitItemId === item.id}
-                  onToggleCustom={() =>
-                    setExpandedCustomSplitItemId((prev) => (prev === item.id ? null : item.id))
-                  }
+                  onToggleCustom={handleToggleCustom}
                   onEdit={onEditItem}
+                  onUpdateItem={actions.updateItemInDB}
+                  onRemoveItem={actions.removeItemFromDB}
+                  onToggleMember={handleToggleMember}
+                  onToggleAll={handleToggleAll}
+                  onUpdateClaim={actions.updateClaimInDB}
                 />
               ))}
             </AnimatePresence>
@@ -197,7 +269,6 @@ export default function ThermalReceiptCard({
               </div>
             )}
           </div>
-
           {(gs.itemDiscountAmount > 0 || gs.preTaxDiscountAmount > 0) && (
             <div className="flex justify-between py-1">
               <span className="text-muted">Raw subtotal</span>
@@ -206,7 +277,6 @@ export default function ThermalReceiptCard({
               </span>
             </div>
           )}
-
           {gs.itemDiscountAmount > 0 && (
             <button
               type="button"
@@ -220,7 +290,6 @@ export default function ThermalReceiptCard({
               </span>
             </button>
           )}
-
           {gs.preTaxDiscountAmount > 0 && (
             <button
               type="button"
@@ -234,14 +303,12 @@ export default function ThermalReceiptCard({
               </span>
             </button>
           )}
-
           <div className="flex justify-between py-1">
             <span className="text-muted">Taxable subtotal</span>
             <span className="font-semibold text-main tabular-nums">
               {utils.formatMoney(gs.subTotal)}
             </span>
           </div>
-
           {taxEntries.length > 0 ? (
             taxEntries.map(([taxName, amount]) => (
               <button
@@ -273,7 +340,6 @@ export default function ThermalReceiptCard({
               </span>
             </button>
           ) : null}
-
           <button
             type="button"
             disabled={!isHost}
@@ -287,7 +353,6 @@ export default function ThermalReceiptCard({
               {utils.formatMoney(gs.serviceCharge)}
             </span>
           </button>
-
           {gs.postTaxDiscountAmount > 0 ? (
             <>
               <div className="flex justify-between py-1">
@@ -323,7 +388,6 @@ export default function ThermalReceiptCard({
               </button>
             )
           )}
-
           {isHost ? (
             <button
               type="button"
@@ -345,7 +409,6 @@ export default function ThermalReceiptCard({
               </span>
             </div>
           ) : null}
-
           <div className="pos-double-line my-2" />
           <div className="flex justify-between items-baseline pt-1">
             <span className="font-sans font-bold text-main text-base tracking-tight">

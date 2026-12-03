@@ -6,6 +6,7 @@
 declare const __APP_BUILD_SHA__: string;
 declare const __APP_VERSION__: string;
 declare const __APP_NATIVE_BUILD__: number;
+declare const __IS_NATIVE_STORE_BUILD__: boolean;
 
 interface ImportMetaEnv {
   readonly PUBLIC_SUPABASE_URL: string;

@@ -16,6 +16,10 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
+import { cacheKeys, invalidateCache } from '../lib/cacheKeys';
+import { generateMigrationId } from '../lib/storage';
+import { settleBilateralLedger } from '../lib/ledgerActions';
+import { renderQrValueToSvgElement } from '../lib/qrCanvas';
 import { showToast, utils } from '../lib/utils';
 import type { GlobalLedgerRow, NettedBalanceRow } from '../lib/types';
 import { splitwiseCsv, type SplitwiseParseResult } from '../lib/splitwiseCsv';
@@ -39,7 +43,7 @@ interface Props {
 }
 
 export default function Ledger({ user }: Props) {
-  const cacheKey = `ledger_${user?.id || 'guest'}`;
+  const cacheKey = cacheKeys.ledger(user?.id);
   const cached = swrCache.get<CachedLedgerData>(cacheKey);
 
   const [rawOwedToMe, setRawOwedToMe] = useState<GlobalLedgerRow[]>(cached?.rawOwedToMe || []);
@@ -49,64 +53,37 @@ export default function Ledger({ user }: Props) {
   );
   const [myUpiId, setMyUpiId] = useState<string | null>(cached?.myUpiId || null);
   const [isLoading, setIsLoading] = useState(!cached);
-
   const [pendingSettle, setPendingSettle] = useState<NettedBalanceRow | null>(null);
   const [activeQrRow, setActiveQrRow] = useState<NettedBalanceRow | null>(null);
+  const [nudgingKey, setNudgingKey] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const nudgeQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const attemptedZeroKeysRef = useRef<Set<string>>(new Set());
+  const fetchSeqRef = useRef(0);
 
   const [parsedCsv, setParsedCsv] = useState<SplitwiseParseResult | null>(null);
   const [selectedSelfName, setSelectedSelfName] = useState<string>('');
   const [isImporting, setIsImporting] = useState(false);
 
-  const settleBothDirectionsInDB = useCallback(
-    async (row: NettedBalanceRow, currentUserId: string) => {
-      const escapeIlike = (val: string) => val.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-      const safeGuestName = escapeIlike(row.counterpartyName.trim());
-
-      let qCreditor = supabase
-        .from('ledger')
-        .update({ settled: true })
-        .eq('settled', false)
-        .eq('creditor_id', currentUserId);
-      if (row.counterpartyId) {
-        qCreditor = qCreditor.eq('debtor_id', row.counterpartyId);
-      } else {
-        qCreditor = qCreditor.is('debtor_id', null).ilike('debtor_fallback_name', safeGuestName);
-      }
-
-      let qDebtor = supabase
-        .from('ledger')
-        .update({ settled: true })
-        .eq('settled', false)
-        .eq('debtor_id', currentUserId);
-      if (row.counterpartyId) {
-        qDebtor = qDebtor.eq('creditor_id', row.counterpartyId);
-      } else {
-        qDebtor = qDebtor.is('creditor_id', null).ilike('creditor_fallback_name', safeGuestName);
-      }
-
-      const [resA, resB] = await Promise.all([qCreditor, qDebtor]);
-      if (resA.error) throw resA.error;
-      if (resB.error) throw resB.error;
-    },
-    []
-  );
-
   const fetchLedger = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     if (!user || user.is_anonymous) {
-      setIsLoading(false);
+      if (seq === fetchSeqRef.current) setIsLoading(false);
       return;
     }
-    const [creditorRes, debtorRes, myProfileRes] = await Promise.all([
-      supabase.from('global_ledger').select('*').eq('creditor_id', user.id),
-      supabase.from('global_ledger').select('*').eq('debtor_id', user.id),
+
+    const [ledgerRes, myProfileRes] = await Promise.all([
+      supabase
+        .from('global_ledger')
+        .select('*')
+        .or(`creditor_id.eq.${user.id},debtor_id.eq.${user.id}`),
       supabase.from('profiles').select('upi_id').eq('id', user.id).maybeSingle(),
     ]);
 
-    const owedRows = (creditorRes.data || []) as GlobalLedgerRow[];
-    const oweRows = (debtorRes.data || []) as GlobalLedgerRow[];
+    if (seq !== fetchSeqRef.current) return;
+
+    const allRows = (ledgerRes.data || []) as GlobalLedgerRow[];
+    const owedRows = allRows.filter((r) => r.creditor_id === user.id);
+    const oweRows = allRows.filter((r) => r.debtor_id === user.id);
     const resolvedMyUpi = myProfileRes.data?.upi_id || null;
 
     setRawOwedToMe(owedRows);
@@ -119,6 +96,7 @@ export default function Ledger({ user }: Props) {
     const upiMap: Record<string, string> = {};
     if (creditorIds.length > 0) {
       const { data } = await supabase.rpc('get_related_profiles', { p_user_ids: creditorIds });
+      if (seq !== fetchSeqRef.current) return;
       ((data || []) as { id: string; upi_id: string | null }[]).forEach((p) => {
         if (p.upi_id) upiMap[p.id] = p.upi_id;
       });
@@ -135,7 +113,10 @@ export default function Ledger({ user }: Props) {
   }, [user, cacheKey]);
 
   useEffect(() => {
-    fetchLedger();
+    void fetchLedger();
+    return () => {
+      fetchSeqRef.current += 1;
+    };
   }, [fetchLedger]);
 
   const netted = useMemo(
@@ -154,30 +135,71 @@ export default function Ledger({ user }: Props) {
     const clearZeroed = async () => {
       try {
         for (const zeroRow of unattempted) {
-          await settleBothDirectionsInDB(zeroRow, user.id);
+          await settleBilateralLedger({
+            currentUserId: user.id,
+            counterpartyId: zeroRow.counterpartyId,
+            counterpartyName: zeroRow.counterpartyName,
+          });
         }
-        swrCache.invalidate('home_');
         showToast('Opposing equal balances were automatically netted and settled.', 'success');
         await fetchLedger();
       } catch (err) {
         console.error('Auto-settle zeroed balances failed:', err);
       }
     };
-    clearZeroed();
-  }, [netted.zeroedCounterparties, user, fetchLedger, settleBothDirectionsInDB]);
+    void clearZeroed();
+  }, [netted.zeroedCounterparties, user, fetchLedger]);
 
   const executeSettleUp = async () => {
     if (!pendingSettle || !user) return;
     try {
-      await settleBothDirectionsInDB(pendingSettle, user.id);
-      swrCache.invalidate('home_');
-      swrCache.invalidate('analytics_');
+      await settleBilateralLedger({
+        currentUserId: user.id,
+        counterpartyId: pendingSettle.counterpartyId,
+        counterpartyName: pendingSettle.counterpartyName,
+      });
       triggerSuccessPulse('Balance settled');
       showToast(`Settled up with ${pendingSettle.counterpartyName}.`, 'success');
       setPendingSettle(null);
-      fetchLedger();
+      await fetchLedger();
     } catch {
       showToast('Failed to settle balance.', 'error');
+    }
+  };
+
+  const handleSendNudge = async (entry: NettedBalanceRow) => {
+    utils.haptic('light');
+    setNudgingKey(entry.counterpartyKey);
+    try {
+      const creditorName = entry.selfName || user?.user_metadata?.full_name || 'Me';
+      const whatsappUrl = utils.buildWhatsAppReminderUrl({
+        debtorName: entry.counterpartyName,
+        creditorName,
+        amount: entry.netAmount,
+        upiId: myUpiId,
+        isReminder: true,
+      });
+      const exactUri = myUpiId
+        ? utils.buildUpiUrl({
+            upiId: myUpiId,
+            payeeName: creditorName,
+            amount: entry.netAmount,
+            note: 'Ekwly Net Settlement',
+          })
+        : '';
+      const qrSvg = exactUri ? await renderQrValueToSvgElement(exactUri, 200) : null;
+      await exportPersonalNudgeImage({
+        debtorName: entry.counterpartyName,
+        creditorName,
+        amount: entry.netAmount,
+        venueName: 'Consolidated Net Balance',
+        upiId: myUpiId,
+        qrSvgElement: qrSvg,
+        isReminder: true,
+        whatsappTextUrl: whatsappUrl,
+      });
+    } finally {
+      setNudgingKey(null);
     }
   };
 
@@ -211,8 +233,7 @@ export default function Ledger({ user }: Props) {
     }
     setIsImporting(true);
     try {
-      const migrationSessionId =
-        'sw-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+      const migrationSessionId = generateMigrationId();
       const myDisplayName = user.user_metadata?.full_name || selectedSelfName;
       const { error: importErr } = await supabase.rpc('import_splitwise_balances', {
         p_session_id: migrationSessionId,
@@ -224,11 +245,11 @@ export default function Ledger({ user }: Props) {
         })),
       });
       if (importErr) throw importErr;
-      swrCache.invalidate('home_');
+      invalidateCache.afterFinancialChange();
       triggerSuccessPulse('Balances imported');
       showToast(`Imported ${debts.length} balances from Splitwise.`, 'success');
       setParsedCsv(null);
-      fetchLedger();
+      await fetchLedger();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to import balances.';
       showToast(msg, 'error');
@@ -267,33 +288,11 @@ export default function Ledger({ user }: Props) {
       : '';
 
   return (
-    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-transparent pb-28">
-      <div className="hidden" aria-hidden="true">
-        {myUpiId &&
-          netted.netOwedToMe.map((entry) => {
-            const exactUri = utils.buildUpiUrl({
-              upiId: myUpiId,
-              payeeName: entry.selfName || user?.user_metadata?.full_name || 'Host',
-              amount: entry.netAmount,
-              note: 'Ekwly Net Settlement',
-            });
-            return (
-              <div
-                key={entry.counterpartyKey}
-                ref={(el) => {
-                  nudgeQrRefs.current[entry.counterpartyKey] = el;
-                }}
-              >
-                <QRCode value={exactUri} size={200} />
-              </div>
-            );
-          })}
-      </div>
-
+    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-transparent pb-32">
       <ConfirmSheet
         isOpen={Boolean(pendingSettle)}
         onClose={() => setPendingSettle(null)}
-        onConfirm={executeSettleUp}
+        onConfirm={() => void executeSettleUp()}
         title="Settle net balance?"
         description={
           pendingSettle
@@ -303,7 +302,6 @@ export default function Ledger({ user }: Props) {
         confirmLabel="Mark settled"
         variant="success"
       />
-
       <input
         ref={fileInputRef}
         type="file"
@@ -329,7 +327,7 @@ export default function Ledger({ user }: Props) {
 
       {/* Bilateral KPI Strip */}
       <div className="grid grid-cols-2 gap-3 mb-6">
-        <div className="glass-panel rounded-2xl p-4 flex flex-col gap-1">
+        <div className="surface-card rounded-2xl p-4 flex flex-col gap-1">
           <span className="text-xs font-medium text-muted flex items-center gap-1">
             <ArrowDownLeft size={14} className="text-success" /> Owed to you
           </span>
@@ -337,7 +335,7 @@ export default function Ledger({ user }: Props) {
             <AnimatedNumber value={netted.totalOwedToMe} />
           </span>
         </div>
-        <div className="glass-panel rounded-2xl p-4 flex flex-col gap-1">
+        <div className="surface-card rounded-2xl p-4 flex flex-col gap-1">
           <span className="text-xs font-medium text-muted flex items-center gap-1">
             <ArrowUpRight size={14} className="text-danger" /> You owe
           </span>
@@ -357,13 +355,7 @@ export default function Ledger({ user }: Props) {
             <div className="p-7 text-center text-sm text-muted">No pending incoming payments.</div>
           ) : (
             netted.netOwedToMe.map((entry) => {
-              const whatsappUrl = utils.buildWhatsAppReminderUrl({
-                debtorName: entry.counterpartyName,
-                creditorName: entry.selfName || 'me',
-                amount: entry.netAmount,
-                upiId: myUpiId,
-                isReminder: true,
-              });
+              const isNudging = nudgingKey === entry.counterpartyKey;
               return (
                 <div key={entry.counterpartyKey} className="flex flex-col p-4 gap-3">
                   <div className="flex items-center justify-between gap-3">
@@ -390,7 +382,6 @@ export default function Ledger({ user }: Props) {
                       +{utils.formatMoney(entry.netAmount)}
                     </span>
                   </div>
-
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60">
                     {myUpiId && (
                       <button
@@ -406,24 +397,16 @@ export default function Ledger({ user }: Props) {
                     )}
                     <button
                       type="button"
-                      onClick={() => {
-                        utils.haptic('light');
-                        const qrSvg =
-                          nudgeQrRefs.current[entry.counterpartyKey]?.querySelector('svg') || null;
-                        exportPersonalNudgeImage({
-                          debtorName: entry.counterpartyName,
-                          creditorName: entry.selfName || user?.user_metadata?.full_name || 'Me',
-                          amount: entry.netAmount,
-                          venueName: 'Consolidated Net Balance',
-                          upiId: myUpiId,
-                          qrSvgElement: qrSvg,
-                          isReminder: true,
-                          whatsappTextUrl: whatsappUrl,
-                        });
-                      }}
-                      className="flex-1 h-9 px-3 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 border border-emerald-500/25 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                      disabled={isNudging}
+                      onClick={() => void handleSendNudge(entry)}
+                      className="flex-1 h-9 px-3 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-60 text-emerald-500 border border-emerald-500/25 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <MessageCircle size={14} /> Nudge
+                      {isNudging ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <MessageCircle size={14} />
+                      )}
+                      Nudge
                     </button>
                     <button
                       type="button"
@@ -487,7 +470,6 @@ export default function Ledger({ user }: Props) {
                       -{utils.formatMoney(entry.netAmount)}
                     </span>
                   </div>
-
                   <div className="flex items-center gap-2 pt-2 border-t border-border/60">
                     {upiLink && (
                       <>
@@ -615,7 +597,7 @@ export default function Ledger({ user }: Props) {
             <button
               type="button"
               disabled={isImporting || previewDebts.length === 0}
-              onClick={handleConfirmImport}
+              onClick={() => void handleConfirmImport()}
               className="w-full h-11 bg-primary hover:bg-primary-hover disabled:opacity-50 text-white font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors"
             >
               {isImporting ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}

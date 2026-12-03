@@ -2,6 +2,7 @@ import { useState } from 'react';
 import QRCode from 'react-qr-code';
 import { CheckCircle2, Copy, CreditCard, ShieldCheck } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { isValidUpiId, normalizeUpiId } from '../../../lib/validators';
 import { utils, showToast } from '../../../lib/utils';
 import BottomSheet from '../../ui/BottomSheet';
 
@@ -58,8 +59,8 @@ export default function UpiQrPaySheet({
 
   const handleSaveInlineUpi = async () => {
     if (!ledgerRow) return;
-    const trimmed = inlineUpiInput.trim().toLowerCase();
-    if (!trimmed || !/^[\w.-]+@[\w.-]+$/i.test(trimmed)) {
+    const trimmed = normalizeUpiId(inlineUpiInput);
+    if (!trimmed || !isValidUpiId(trimmed)) {
       showToast('Enter a valid UPI ID (e.g. name@okaxis).', 'error');
       return;
     }
@@ -96,13 +97,11 @@ export default function UpiQrPaySheet({
             </p>
             {venueName && <p className="text-xs text-muted mt-0.5">{venueName}</p>}
           </div>
-
           {activeQrUpi ? (
             <>
               <div className="bg-white p-5 rounded-3xl border border-border">
                 <QRCode value={activeQrUri} size={210} />
               </div>
-
               <div className="w-full bg-page border border-border rounded-xl px-4 py-2.5 flex items-center justify-between gap-2">
                 <div className="flex flex-col min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -131,7 +130,6 @@ export default function UpiQrPaySheet({
                   <Copy size={16} />
                 </button>
               </div>
-
               {(isHost || ledgerRow.creditor_id === currentUserId) && !ledgerRow.settled && (
                 <button
                   type="button"
@@ -170,7 +168,7 @@ export default function UpiQrPaySheet({
                 <button
                   type="button"
                   disabled={isSavingUpi}
-                  onClick={handleSaveInlineUpi}
+                  onClick={() => void handleSaveInlineUpi()}
                   className="h-11 px-4 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-xs shrink-0"
                 >
                   Generate QR

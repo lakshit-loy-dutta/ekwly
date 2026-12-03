@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
@@ -16,175 +16,29 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
+import { cacheKeys } from '../lib/cacheKeys';
 import { FREE_MONTHLY_AI_SCANS, useUserEntitlement } from '../lib/entitlements';
-import { exportOrShareBlob } from '../lib/fileExport';
-import { renderBrandWordmarkPngDataUrl } from '../lib/brandCanvas';
-import { showToast, utils } from '../lib/utils';
+import {
+  EMPTY_INSIGHTS,
+  exportInsightsCsv,
+  exportInsightsPdf,
+  normalizeInsights,
+  type InsightsPayload,
+  type TimeframeKey,
+} from '../lib/insightsExport';
+import { utils } from '../lib/utils';
 import BrandLoader from './ui/BrandLoader';
 import ProUpgradeSheet from './ui/ProUpgradeSheet';
 import AnimatedNumber from './ui/AnimatedNumber';
-
-type TimeframeKey = '30d' | '90d' | 'all';
-
-interface MonthlyPoint {
-  month_key: string;
-  month_label: string;
-  total: number;
-  count: number;
-}
-
-interface VenueInsight {
-  venue_name: string;
-  visits: number;
-  total_spent: number;
-  avg_spent: number;
-  overhead_pct: number;
-}
-
-interface CompanionInsight {
-  name: string;
-  user_id: string | null;
-  shared_bills: number;
-}
-
-interface DebtorInsight {
-  debtor_name: string;
-  total_owed: number;
-}
-
-interface InsightsPayload {
-  total_spend: number;
-  bill_count: number;
-  avg_per_bill: number;
-  sessions_hosted: number;
-  hangouts_count: number;
-  vacations_count: number;
-  category_audit: {
-    food_base: number;
-    liquor_high_tax_base: number;
-    taxes_and_sc: number;
-  };
-  savings_summary: {
-    item_discounts: number;
-    pre_tax_discounts: number;
-    post_tax_discounts: number;
-    total_saved: number;
-  };
-  spending_rhythm: {
-    weekend_spend: number;
-    weekday_spend: number;
-    weekend_count: number;
-    weekday_count: number;
-    bills_spend: number;
-    hangouts_spend: number;
-    vacations_spend: number;
-  };
-  monthly_trend: MonthlyPoint[];
-  top_venues: VenueInsight[];
-  top_companions: CompanionInsight[];
-  top_debtors: DebtorInsight[];
-}
-
-const EMPTY_INSIGHTS: InsightsPayload = {
-  total_spend: 0,
-  bill_count: 0,
-  avg_per_bill: 0,
-  sessions_hosted: 0,
-  hangouts_count: 0,
-  vacations_count: 0,
-  category_audit: { food_base: 0, liquor_high_tax_base: 0, taxes_and_sc: 0 },
-  savings_summary: {
-    item_discounts: 0,
-    pre_tax_discounts: 0,
-    post_tax_discounts: 0,
-    total_saved: 0,
-  },
-  spending_rhythm: {
-    weekend_spend: 0,
-    weekday_spend: 0,
-    weekend_count: 0,
-    weekday_count: 0,
-    bills_spend: 0,
-    hangouts_spend: 0,
-    vacations_spend: 0,
-  },
-  monthly_trend: [],
-  top_venues: [],
-  top_companions: [],
-  top_debtors: [],
-};
 
 interface Props {
   user: SupabaseUser | null;
   onBack: () => void;
 }
 
-function normalizeInsights(raw: unknown): InsightsPayload {
-  if (!raw || typeof raw !== 'object') return EMPTY_INSIGHTS;
-  const r = raw as Partial<InsightsPayload>;
-  return {
-    total_spend: Number(r.total_spend || 0),
-    bill_count: Number(r.bill_count || 0),
-    avg_per_bill: Number(r.avg_per_bill || 0),
-    sessions_hosted: Number(r.sessions_hosted || 0),
-    hangouts_count: Number(r.hangouts_count || 0),
-    vacations_count: Number(r.vacations_count || 0),
-    category_audit: {
-      food_base: Number(r.category_audit?.food_base || 0),
-      liquor_high_tax_base: Number(r.category_audit?.liquor_high_tax_base || 0),
-      taxes_and_sc: Number(r.category_audit?.taxes_and_sc || 0),
-    },
-    savings_summary: {
-      item_discounts: Number(r.savings_summary?.item_discounts || 0),
-      pre_tax_discounts: Number(r.savings_summary?.pre_tax_discounts || 0),
-      post_tax_discounts: Number(r.savings_summary?.post_tax_discounts || 0),
-      total_saved: Number(r.savings_summary?.total_saved || 0),
-    },
-    spending_rhythm: {
-      weekend_spend: Number(r.spending_rhythm?.weekend_spend || 0),
-      weekday_spend: Number(r.spending_rhythm?.weekday_spend || 0),
-      weekend_count: Number(r.spending_rhythm?.weekend_count || 0),
-      weekday_count: Number(r.spending_rhythm?.weekday_count || 0),
-      bills_spend: Number(r.spending_rhythm?.bills_spend || 0),
-      hangouts_spend: Number(r.spending_rhythm?.hangouts_spend || 0),
-      vacations_spend: Number(r.spending_rhythm?.vacations_spend || 0),
-    },
-    monthly_trend: Array.isArray(r.monthly_trend)
-      ? r.monthly_trend.map((m) => ({
-          month_key: String(m.month_key || ''),
-          month_label: String(m.month_label || ''),
-          total: Number(m.total || 0),
-          count: Number(m.count || 0),
-        }))
-      : [],
-    top_venues: Array.isArray(r.top_venues)
-      ? r.top_venues.map((v) => ({
-          venue_name: String(v.venue_name || 'Venue'),
-          visits: Number(v.visits || 1),
-          total_spent: Number(v.total_spent || 0),
-          avg_spent: Number(v.avg_spent || 0),
-          overhead_pct: Number(v.overhead_pct || 0),
-        }))
-      : [],
-    top_companions: Array.isArray(r.top_companions)
-      ? r.top_companions.map((c) => ({
-          name: String(c.name || 'Friend'),
-          user_id: c.user_id || null,
-          shared_bills: Number(c.shared_bills || 0),
-        }))
-      : [],
-    top_debtors: Array.isArray(r.top_debtors)
-      ? r.top_debtors.map((d) => ({
-          debtor_name: String(d.debtor_name || 'Guest'),
-          total_owed: Number(d.total_owed || 0),
-        }))
-      : [],
-  };
-}
-
 export default function Analytics({ user }: Props) {
   const [timeframe, setTimeframe] = useState<TimeframeKey>('all');
-  const cacheKey = `insights_v2_${user?.id || 'guest'}_${timeframe}`;
+  const cacheKey = cacheKeys.insights(user?.id, timeframe);
   const cached = swrCache.get<InsightsPayload>(cacheKey);
   const entitlement = useUserEntitlement(user && !user.is_anonymous ? user.id : null);
 
@@ -192,14 +46,17 @@ export default function Analytics({ user }: Props) {
   const [isLoading, setIsLoading] = useState(!cached);
   const [showUpgradeSheet, setShowUpgradeSheet] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const fetchSeqRef = useRef(0);
 
   const fetchInsights = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     if (!user || user.is_anonymous) {
-      setIsLoading(false);
+      if (seq === fetchSeqRef.current) setIsLoading(false);
       return;
     }
     const pDays = timeframe === '30d' ? 30 : timeframe === '90d' ? 90 : null;
     const { data, error } = await supabase.rpc('get_personal_insights', { p_days: pDays });
+    if (seq !== fetchSeqRef.current) return;
     if (!error && data) {
       const normalized = normalizeInsights(data);
       setInsights(normalized);
@@ -217,124 +74,21 @@ export default function Analytics({ user }: Props) {
       setIsLoading(true);
     }
     void fetchInsights();
+    return () => {
+      fetchSeqRef.current += 1;
+    };
   }, [cacheKey, fetchInsights]);
 
   const handleExportCsv = async () => {
     utils.haptic('light');
-    const lines = [
-      'Section,Label,Metric,Amount (INR)',
-      `Summary,Total Spend,${insights.bill_count} bills,${insights.total_spend.toFixed(2)}`,
-      `Summary,Average Per Bill,,${insights.avg_per_bill.toFixed(2)}`,
-      `Savings,Total Discounts & Coupons Saved,,${insights.savings_summary.total_saved.toFixed(2)}`,
-      `Tax Audit,Food & Dining Base,,${insights.category_audit.food_base.toFixed(2)}`,
-      `Tax Audit,Drinks & High-Tax Base,,${insights.category_audit.liquor_high_tax_base.toFixed(2)}`,
-      `Tax Audit,GST / VAT & Service Charge,,${insights.category_audit.taxes_and_sc.toFixed(2)}`,
-      ...insights.top_venues.map(
-        (v) =>
-          `Venue,"${v.venue_name.replace(/"/g, '""')}",${v.visits} visits (${v.overhead_pct}% tax/SC),${v.total_spent.toFixed(2)}`
-      ),
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    await exportOrShareBlob({
-      blob,
-      fileName: `Ekwly_Spend_Statement_${timeframe}_${new Date().toISOString().slice(0, 10)}.csv`,
-      mimeType: 'text/csv',
-      mode: 'download',
-      downloadToast: 'Spend CSV downloaded.',
-    });
+    await exportInsightsCsv(insights, timeframe);
   };
 
   const handleExportPdfStatement = async () => {
     setIsExportingPdf(true);
     utils.haptic('medium');
     try {
-      const [{ jsPDF }, { default: autoTable }, wordmarkPng] = await Promise.all([
-        import('jspdf'),
-        import('jspdf-autotable'),
-        renderBrandWordmarkPngDataUrl(),
-      ]);
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const tfLabel =
-        timeframe === '30d' ? 'Last 30 Days' : timeframe === '90d' ? 'Last 90 Days' : 'All Time';
-
-      doc.setFillColor(0, 128, 255);
-      doc.rect(0, 0, pageWidth, 4, 'F');
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.setTextColor(11, 25, 44);
-      doc.text('Personal Spend Statement', 14, 22);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9.5);
-      doc.setTextColor(82, 99, 122);
-      doc.text(`${tfLabel}  •  Generated ${new Date().toLocaleDateString()}`, 14, 29);
-      if (wordmarkPng) doc.addImage(wordmarkPng, 'PNG', pageWidth - 48, 14, 34, 11);
-
-      autoTable(doc, {
-        startY: 38,
-        head: [['Metric', 'Value']],
-        body: [
-          ['Total Personal Spend', `Rs. ${insights.total_spend.toFixed(2)}`],
-          ['Average Per Bill', `Rs. ${insights.avg_per_bill.toFixed(2)}`],
-          ['Settled Bills Tracked', String(insights.bill_count)],
-          [
-            'Total Discounts & Coupons Saved',
-            `Rs. ${insights.savings_summary.total_saved.toFixed(2)}`,
-          ],
-          ['Food & Regular Dining Base', `Rs. ${insights.category_audit.food_base.toFixed(2)}`],
-          [
-            'Drinks & High-Tax Base',
-            `Rs. ${insights.category_audit.liquor_high_tax_base.toFixed(2)}`,
-          ],
-          [
-            'GST / VAT & Service Charges Paid',
-            `Rs. ${insights.category_audit.taxes_and_sc.toFixed(2)}`,
-          ],
-        ],
-        theme: 'grid',
-        headStyles: { fillColor: [230, 242, 255], textColor: [0, 69, 137], fontSize: 9 },
-        styles: { fontSize: 9, cellPadding: 3.5 },
-        columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } },
-      });
-
-      if (insights.top_venues.length > 0) {
-        const prevY =
-          ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ||
-            110) + 10;
-        autoTable(doc, {
-          startY: prevY,
-          head: [['Top Venues', 'Visits', 'Avg / Visit', 'Tax & S.C. %', 'Total']],
-          body: insights.top_venues.map((v) => [
-            v.venue_name,
-            String(v.visits),
-            `Rs. ${v.avg_spent.toFixed(2)}`,
-            `${v.overhead_pct}%`,
-            `Rs. ${v.total_spent.toFixed(2)}`,
-          ]),
-          theme: 'grid',
-          headStyles: { fillColor: [230, 242, 255], textColor: [0, 69, 137], fontSize: 8.5 },
-          styles: { fontSize: 8.5, cellPadding: 3.2 },
-          columnStyles: {
-            1: { halign: 'center' },
-            2: { halign: 'right' },
-            3: { halign: 'right' },
-            4: { halign: 'right', fontStyle: 'bold' },
-          },
-        });
-      }
-
-      const blob = doc.output('blob');
-      await exportOrShareBlob({
-        blob,
-        fileName: `Ekwly_Spend_Statement_${timeframe}.pdf`,
-        mimeType: 'application/pdf',
-        mode: 'share',
-        title: `Ekwly Spend Statement (${tfLabel})`,
-        shareToast: 'Spend statement ready!',
-        downloadToast: 'Spend PDF downloaded.',
-      });
-    } catch {
-      showToast('Could not generate PDF statement.', 'error');
+      await exportInsightsPdf(insights, timeframe);
     } finally {
       setIsExportingPdf(false);
     }
@@ -393,14 +147,13 @@ export default function Analytics({ user }: Props) {
             Personal spend trends, tax audits &amp; venues
           </p>
         </div>
-
         <button
           type="button"
           onClick={() => {
             utils.haptic('light');
             if (!entitlement.isPro) setShowUpgradeSheet(true);
           }}
-          className="h-8 px-2.5 glass-panel rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 text-main"
+          className="h-8 px-2.5 surface-card rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 text-main"
           title="AI Magic Scan quota"
         >
           <Sparkles size={13} className="text-primary" />
@@ -413,7 +166,7 @@ export default function Analytics({ user }: Props) {
       </div>
 
       {/* Timeframe Switcher (30D | 90D | All) */}
-      <div className="glass-panel rounded-2xl p-1 grid grid-cols-3 gap-1 relative mb-4">
+      <div className="surface-card rounded-2xl p-1 grid grid-cols-3 gap-1 relative mb-4">
         {(
           [
             { id: '30d', label: 'Last 30 days' },
@@ -449,19 +202,19 @@ export default function Analytics({ user }: Props) {
 
       {/* FREE SECTION 1: 3-Stat Overview Strip */}
       <div className="grid grid-cols-3 gap-2.5 mb-5">
-        <div className="glass-panel rounded-2xl p-3.5 flex flex-col gap-1">
+        <div className="surface-card rounded-2xl p-3.5 flex flex-col gap-1">
           <span className="text-[0.7rem] font-medium text-muted">Total spend</span>
           <span className="text-base sm:text-lg font-extrabold text-main tabular-nums leading-tight">
             <AnimatedNumber value={insights.total_spend} />
           </span>
         </div>
-        <div className="glass-panel rounded-2xl p-3.5 flex flex-col gap-1">
+        <div className="surface-card rounded-2xl p-3.5 flex flex-col gap-1">
           <span className="text-[0.7rem] font-medium text-muted">Avg / bill</span>
           <span className="text-base sm:text-lg font-extrabold text-primary tabular-nums leading-tight">
             <AnimatedNumber value={insights.avg_per_bill} />
           </span>
         </div>
-        <div className="glass-panel rounded-2xl p-3.5 flex flex-col gap-1">
+        <div className="surface-card rounded-2xl p-3.5 flex flex-col gap-1">
           <span className="text-[0.7rem] font-medium text-muted">Bills &amp; plans</span>
           <span className="text-base sm:text-lg font-extrabold text-main tabular-nums leading-tight">
             {insights.bill_count}
@@ -619,16 +372,16 @@ export default function Analytics({ user }: Props) {
             <button
               type="button"
               disabled={isExportingPdf}
-              onClick={handleExportPdfStatement}
-              className="h-10 glass-panel hover:border-primary/40 text-main rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+              onClick={() => void handleExportPdfStatement()}
+              className="h-10 surface-card hover:border-primary/40 text-main rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
             >
               <FileText size={14} className="text-primary" />
               {isExportingPdf ? 'Preparing PDF...' : 'PDF Statement'}
             </button>
             <button
               type="button"
-              onClick={handleExportCsv}
-              className="h-10 glass-panel hover:border-primary/40 text-main rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
+              onClick={() => void handleExportCsv()}
+              className="h-10 surface-card hover:border-primary/40 text-main rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
               <Download size={14} className="text-primary" /> Export CSV
             </button>
@@ -711,30 +464,28 @@ export default function Analytics({ user }: Props) {
             })}
           </div>
 
-          {/* PRO 3: Spending Rhythm (Weekday vs Weekend + Mode Split) */}
+          {/* PRO 3: Spending Rhythm (GPU scaleX Bar + Mode Split) */}
           <div className="surface-card rounded-2xl p-4 flex flex-col gap-3.5">
             <h2 className="text-xs font-semibold text-muted flex items-center gap-1.5">
               <Calendar size={14} className="text-primary" /> Spending rhythm
             </h2>
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-main">
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="font-medium text-main truncate">
                   Weekdays ({weekdayPct}%) ·{' '}
                   {utils.formatMoney(insights.spending_rhythm.weekday_spend)}
                 </span>
-                <span className="font-medium text-primary">
+                <span className="font-medium text-primary truncate">
                   Weekends ({weekendPct}%) ·{' '}
                   {utils.formatMoney(insights.spending_rhythm.weekend_spend)}
                 </span>
               </div>
-              <div className="w-full h-2.5 bg-primary/25 rounded-full overflow-hidden flex">
-                <div
-                  className="h-full bg-main/60 origin-left"
-                  style={{ width: `${weekdayPct}%` }}
-                />
-                <div
-                  className="h-full bg-primary origin-left"
-                  style={{ width: `${weekendPct}%` }}
+              <div className="w-full h-2.5 bg-primary rounded-full overflow-hidden">
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: Math.min(1, Math.max(0, weekdayPct / 100)) }}
+                  transition={{ duration: 0.45 }}
+                  className="w-full h-full bg-main/60 origin-left"
                 />
               </div>
             </div>

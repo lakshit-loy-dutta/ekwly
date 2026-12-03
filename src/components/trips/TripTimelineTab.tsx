@@ -10,6 +10,7 @@ import {
   Lock,
   Plus,
   Receipt,
+  Sparkles,
   Ticket,
   Trash2,
   Unlink,
@@ -19,11 +20,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { getGroupMeta } from '../../lib/groupMeta';
+import { useUserEntitlement } from '../../lib/entitlements';
 import { utils } from '../../lib/utils';
 import type { TripAnalyticsSummary, TripStopSummary } from '../../lib/tripMath';
 import type { DatabaseSession, DatabaseTrip, TripGroupingMode, TripMember } from '../../lib/types';
 import BottomSheet from '../ui/BottomSheet';
 import ConfirmSheet from '../ui/ConfirmSheet';
+import ProUpgradeSheet from '../ui/ProUpgradeSheet';
 
 function getCategoryIcon(category: string) {
   switch (category) {
@@ -75,9 +79,11 @@ export default function TripTimelineTab({
   onChangeGroupingMode,
   onRequestDeleteTrip,
 }: Props) {
+  const entitlement = useUserEntitlement(currentUserId);
   const [showLinkSheet, setShowLinkSheet] = useState(false);
   const [unlinkedBills, setUnlinkedBills] = useState<DatabaseSession[]>([]);
   const [stopToDelete, setStopToDelete] = useState<TripStopSummary | null>(null);
+  const [showVacationPassSheet, setShowVacationPassSheet] = useState(false);
 
   useEffect(() => {
     if (!showLinkSheet || !currentUserId) return;
@@ -97,7 +103,12 @@ export default function TripTimelineTab({
     };
   }, [showLinkSheet, currentUserId]);
 
-  const isContinuous = trip.grouping_mode === 'continuous';
+  const meta = getGroupMeta(trip.grouping_mode);
+  const showVacationPassBanner =
+    !meta.isHangout &&
+    Boolean(currentUserId) &&
+    !entitlement.isPro &&
+    entitlement.scansRemaining <= 0;
 
   return (
     <div className="w-full flex flex-col gap-4 px-4 sm:px-6 pt-4 pb-36">
@@ -105,12 +116,21 @@ export default function TripTimelineTab({
         isOpen={Boolean(stopToDelete)}
         onClose={() => setStopToDelete(null)}
         onConfirm={() => {
-          if (stopToDelete) onDeleteStop(stopToDelete.session.id);
+          if (stopToDelete) void onDeleteStop(stopToDelete.session.id);
         }}
         title="Delete expense?"
-        description={`Permanently delete "${stopToDelete?.title || ''}" from this ${isContinuous ? 'hangout' : 'vacation'}?`}
+        description={`Permanently delete "${stopToDelete?.title || ''}" from this ${meta.singularLower}?`}
         confirmLabel="Delete"
         variant="danger"
+      />
+      <ProUpgradeSheet
+        isOpen={showVacationPassSheet}
+        onClose={() => setShowVacationPassSheet(false)}
+        userId={currentUserId}
+        userEmail={entitlement.email}
+        defaultPlan="trip_pass_7d"
+        reasonTitle="7-Day Vacation Pass"
+        onActivated={() => entitlement.refresh()}
       />
 
       {/* Top Context Card: Mode Switcher + Crew Strip */}
@@ -119,8 +139,8 @@ export default function TripTimelineTab({
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-main tracking-tight truncate">{trip.name}</h2>
             <p className="text-xs text-muted mt-0.5 tabular-nums">
-              {isContinuous ? 'Hangout · one running tab' : 'Vacation · grouped by day'} ·{' '}
-              {analytics.stops.length} {analytics.stops.length === 1 ? 'stop' : 'stops'}
+              {meta.subtitleTag} · {analytics.stops.length}{' '}
+              {analytics.stops.length === 1 ? 'stop' : 'stops'}
               {analytics.draftCount > 0 ? ` · ${analytics.draftCount} draft` : ''}
             </p>
           </div>
@@ -129,12 +149,12 @@ export default function TripTimelineTab({
               type="button"
               onClick={() => {
                 utils.haptic('light');
-                onChangeGroupingMode(isContinuous ? 'by_day' : 'continuous');
+                void onChangeGroupingMode(meta.isHangout ? 'by_day' : 'continuous');
               }}
               className="shrink-0 h-8 px-2.5 rounded-lg bg-page hover:bg-subtle border border-border text-xs font-semibold text-main flex items-center gap-1.5 transition-colors"
               title="Switch timeline grouping"
             >
-              {isContinuous ? (
+              {meta.isHangout ? (
                 <>
                   <Calendar size={13} className="text-primary" /> Vacation view
                 </>
@@ -171,6 +191,35 @@ export default function TripTimelineTab({
           </button>
         </div>
       </div>
+
+      {/* Contextual ₹49 7-Day Vacation Pass Trigger when 0/3 Free Scans Remain */}
+      {showVacationPassBanner && (
+        <button
+          type="button"
+          onClick={() => {
+            utils.haptic('light');
+            setShowVacationPassSheet(true);
+          }}
+          className="surface-card border-primary/35 rounded-2xl p-3.5 flex items-center justify-between gap-3 text-left hover:border-primary/60 transition-colors"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles size={15} />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-xs font-semibold text-main">
+                Out of free scans for this vacation?
+              </span>
+              <span className="text-[0.7rem] text-muted leading-snug">
+                Unlock unlimited AI receipt scans for 7 days — ₹49 one-time.
+              </span>
+            </div>
+          </div>
+          <span className="px-2.5 py-1.5 rounded-lg bg-primary text-white text-xs font-semibold shrink-0">
+            ₹49 Pass
+          </span>
+        </button>
+      )}
 
       {/* Empty State or Grouped Stop Timeline */}
       {analytics.stops.length === 0 ? (
@@ -224,7 +273,6 @@ export default function TripTimelineTab({
                   {utils.formatMoney(group.totalAmount)}
                 </span>
               </div>
-
               <div className="flex flex-col gap-2">
                 {group.stops.map((stop) => {
                   const CatIcon = getCategoryIcon(stop.category);
@@ -243,7 +291,6 @@ export default function TripTimelineTab({
                       : stop.payers.length === 1
                         ? `Paid by ${stop.payers[0].name}`
                         : `Paid by ${stop.payers.length} people`;
-
                   return (
                     <div
                       key={stop.session.id}
@@ -262,13 +309,12 @@ export default function TripTimelineTab({
                       >
                         <div className="w-10 h-10 rounded-xl bg-page border border-border text-primary flex items-center justify-center shrink-0 relative">
                           <CatIcon size={17} />
-                          {isContinuous && (
+                          {meta.isHangout && (
                             <span className="absolute -top-1.5 -left-1.5 w-4.5 h-4.5 rounded-full bg-primary text-white text-[0.62rem] font-bold flex items-center justify-center tabular-nums">
                               {stop.stopNumber}
                             </span>
                           )}
                         </div>
-
                         <div className="flex flex-col min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="font-semibold text-sm text-main truncate">
@@ -299,7 +345,6 @@ export default function TripTimelineTab({
                             {timeStr} · {payerLabel}
                           </span>
                         </div>
-
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="font-mono font-bold text-sm text-main tabular-nums">
                             {stop.totalAmount > 0 ? utils.formatMoney(stop.totalAmount) : '—'}
@@ -307,14 +352,13 @@ export default function TripTimelineTab({
                           {isBill && <ChevronRight size={15} className="text-muted/70" />}
                         </div>
                       </button>
-
                       {canManageStop && (
                         <div className="flex items-center gap-0.5 shrink-0">
                           {isBill ? (
                             <button
                               type="button"
-                              onClick={() => onUnlinkBill(stop.session.id)}
-                              title="Remove bill from trip (keeps standalone bill)"
+                              onClick={() => void onUnlinkBill(stop.session.id)}
+                              title={`Remove bill from ${meta.singularLower} (keeps standalone bill)`}
                               aria-label={`Unlink ${stop.title}`}
                               className="p-1.5 text-muted hover:text-main rounded-lg hover:bg-subtle"
                             >
@@ -338,7 +382,6 @@ export default function TripTimelineTab({
               </div>
             </section>
           ))}
-
           <div className="flex items-center justify-center gap-4 pt-1">
             <button
               type="button"
@@ -353,7 +396,7 @@ export default function TripTimelineTab({
                 onClick={onRequestDeleteTrip}
                 className="text-xs font-semibold text-muted hover:text-danger inline-flex items-center gap-1 py-1.5"
               >
-                <Trash2 size={13} /> Delete {isContinuous ? 'hangout' : 'vacation'}
+                <Trash2 size={13} /> Delete {meta.singularLower}
               </button>
             )}
           </div>
@@ -368,8 +411,8 @@ export default function TripTimelineTab({
       >
         <div className="flex flex-col gap-3 pb-4">
           <p className="text-xs text-muted leading-relaxed">
-            Attach any standalone dining bill you hosted so its balances roll into this trip&apos;s
-            consolidated ledger.
+            Attach any standalone dining bill you hosted so its balances roll into this{' '}
+            {meta.singularLower}&apos;s consolidated ledger.
           </p>
           {unlinkedBills.length === 0 ? (
             <div className="p-6 bg-page border border-border rounded-2xl text-center text-xs text-muted">

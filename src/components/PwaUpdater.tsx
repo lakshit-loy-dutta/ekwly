@@ -2,11 +2,10 @@ import { useEffect, useState, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { DownloadCloud, ExternalLink, Loader2, X } from 'lucide-react';
+import { storage } from '../lib/storage';
 import { showToast } from '../lib/utils';
 
 const OTA_MANIFEST_URL = 'https://lakshit-loy-dutta.github.io/ekwly/version.json';
-const OTA_STORAGE_KEY = 'ekwly_ota_installed_sha';
-const OTA_NATIVE_BUILD_KEY = 'ekwly_ota_native_build';
 
 interface OtaManifest {
   version?: string;
@@ -20,7 +19,7 @@ interface OtaManifest {
 }
 
 type PendingNativeUpdate =
-  | { kind: 'ota'; version: string; bundleUrl: string }
+  | { kind: 'ota'; version: string; bundleUrl: string; sha256?: string }
   | { kind: 'binary'; appVersion: string; apkUrl: string | null };
 
 function UpdateBanner({
@@ -133,19 +132,16 @@ function NativeOtaUpdater() {
 
   const checkNativeUpdate = useCallback(async () => {
     if (typeof window === 'undefined' || !navigator.onLine) return;
-
     const buildSha = typeof __APP_BUILD_SHA__ !== 'undefined' ? __APP_BUILD_SHA__ : 'dev';
     const installedNativeBuild =
       typeof __APP_NATIVE_BUILD__ === 'number' ? __APP_NATIVE_BUILD__ : 0;
 
-    // Never overwrite locally compiled debug/dev APKs with an older GitHub Pages bundle
     if (buildSha === 'dev') return;
 
-    // If user installed a newer APK/IPA binary, clear any stale OTA SHA from the previous install
-    const storedNativeBuild = Number(localStorage.getItem(OTA_NATIVE_BUILD_KEY) || '0');
+    const storedNativeBuild = storage.getOtaNativeBuild();
     if (installedNativeBuild > storedNativeBuild) {
-      localStorage.setItem(OTA_NATIVE_BUILD_KEY, String(installedNativeBuild));
-      localStorage.removeItem(OTA_STORAGE_KEY);
+      storage.setOtaNativeBuild(installedNativeBuild);
+      storage.clearOtaSha();
     }
 
     try {
@@ -154,7 +150,6 @@ function NativeOtaUpdater() {
       const manifest = (await res.json()) as OtaManifest;
       if (!manifest?.version || manifest.target !== 'capacitor') return;
 
-      // Tier 2 Gate: If the latest bundle requires newer native plugins, block JS OTA and prompt binary update
       const minRequiredNative = Number(manifest.minNativeBuild || 0);
       if (minRequiredNative > 0 && installedNativeBuild < minRequiredNative) {
         setPendingUpdate({
@@ -165,18 +160,18 @@ function NativeOtaUpdater() {
         return;
       }
 
-      // Tier 1: Safe JS/UI Over-The-Air bundle update
       if (!manifest.bundleUrl) return;
-      const baselineVersion = localStorage.getItem(OTA_STORAGE_KEY) || buildSha;
+      const baselineVersion = storage.getOtaSha() || buildSha;
       if (baselineVersion !== manifest.version) {
         setPendingUpdate({
           kind: 'ota',
           version: manifest.version,
           bundleUrl: manifest.bundleUrl,
+          sha256: manifest.sha256,
         });
       }
-    } catch {
-      // Ignore offline/network errors silently
+    } catch (err) {
+      console.warn('OTA manifest check skipped:', err);
     }
   }, []);
 
@@ -185,11 +180,11 @@ function NativeOtaUpdater() {
       .then(({ CapacitorUpdater }) => {
         CapacitorUpdater.notifyAppReady();
       })
-      .catch(() => {});
+      .catch((err) => console.warn('CapacitorUpdater notifyAppReady failed:', err));
 
-    checkNativeUpdate();
+    void checkNativeUpdate();
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') checkNativeUpdate();
+      if (document.visibilityState === 'visible') void checkNativeUpdate();
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
@@ -197,7 +192,6 @@ function NativeOtaUpdater() {
 
   const handleApply = async () => {
     if (!pendingUpdate) return;
-
     if (pendingUpdate.kind === 'binary') {
       if (Capacitor.getPlatform() === 'android' && pendingUpdate.apkUrl) {
         try {
@@ -218,18 +212,18 @@ function NativeOtaUpdater() {
       const bundle = await CapacitorUpdater.download({
         url: pendingUpdate.bundleUrl,
         version: pendingUpdate.version,
+        ...(pendingUpdate.sha256 ? { checksum: pendingUpdate.sha256 } : {}),
       });
-      localStorage.setItem(OTA_STORAGE_KEY, pendingUpdate.version);
+      storage.setOtaSha(pendingUpdate.version);
       await CapacitorUpdater.set(bundle);
     } catch (err) {
       console.error('OTA update error:', err);
-      showToast('Could not download update. Please check your connection.', 'error');
+      showToast('Update verification or download failed. Please retry.', 'error');
       setIsApplyingOta(false);
     }
   };
 
   if (!pendingUpdate) return null;
-
   if (pendingUpdate.kind === 'binary') {
     const isAndroid = Capacitor.getPlatform() === 'android';
     return (
@@ -248,11 +242,14 @@ function NativeOtaUpdater() {
       />
     );
   }
-
   return (
     <UpdateBanner
       title={isApplyingOta ? 'Installing update...' : 'App update ready'}
-      subtitle={isApplyingOta ? 'Applying new Ekwly bundle...' : 'Tap to reload with latest fixes.'}
+      subtitle={
+        isApplyingOta
+          ? 'Verifying & applying new Ekwly bundle...'
+          : 'Tap to reload with latest fixes.'
+      }
       actionLabel="Update"
       isApplying={isApplyingOta}
       onApply={handleApply}

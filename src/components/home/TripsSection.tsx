@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { ArrowUpRight, Calendar, ChevronRight, Compass, Loader2, Plus } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Loader2, Plus } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { getGroupMeta } from '../../lib/groupMeta';
+import { generatePin, generateTripId, storage } from '../../lib/storage';
 import { showToast, utils } from '../../lib/utils';
 import type { DatabaseTrip, TripGroupingMode } from '../../lib/types';
 import type { LocalTripFolder } from './CreateTripSheet';
@@ -25,13 +27,14 @@ export default function TripsSection({
   onLegacyMigrated,
 }: Props) {
   const [migratingId, setMigratingId] = useState<string | null>(null);
-  const isHangout = mode === 'continuous';
+  const meta = getGroupMeta(mode);
+  const ModeIcon = meta.icon;
 
   const handleUpgradeLegacyFolder = async (folder: LocalTripFolder) => {
     setMigratingId(folder.id);
     try {
-      const tripId = 'tr-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
-      const pin = Math.floor(1000 + Math.random() * 9000).toString();
+      const tripId = generateTripId();
+      const pin = generatePin(4);
       const { error } = await supabase.rpc('create_trip_workspace', {
         p_id: tripId,
         p_pin: pin,
@@ -40,7 +43,6 @@ export default function TripsSection({
         p_members: [],
       });
       if (error) throw error;
-
       if (folder.sessionIds.length > 0) {
         await Promise.allSettled(
           folder.sessionIds.map((sid) =>
@@ -48,12 +50,10 @@ export default function TripsSection({
           )
         );
       }
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(`ekwly_trip_pin_${tripId}`, pin);
-        localStorage.setItem(`ekwly_trip_host_${tripId}`, 'true');
-      }
+      storage.setTripPin(tripId, pin);
+      storage.setTripHostFlag(tripId);
       utils.haptic('medium');
-      showToast(`Upgraded "${folder.name}" to a shared trip.`, 'success');
+      showToast(`Upgraded "${folder.name}" to a shared vacation.`, 'success');
       onLegacyMigrated(folder.id, tripId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not upgrade legacy folder.';
@@ -65,8 +65,8 @@ export default function TripsSection({
 
   return (
     <div className="flex flex-col gap-3">
-      {!isHangout && legacyFolders.length > 0 && (
-        <div className="glass-panel border-primary/35 rounded-2xl p-3.5 flex flex-col gap-2.5">
+      {!meta.isHangout && legacyFolders.length > 0 && (
+        <div className="surface-card border-primary/35 rounded-2xl p-3.5 flex flex-col gap-2.5">
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-semibold text-primary">
               Upgrade local folders to Shared Vacations
@@ -90,7 +90,7 @@ export default function TripsSection({
                 <button
                   type="button"
                   disabled={migratingId === folder.id}
-                  onClick={() => handleUpgradeLegacyFolder(folder)}
+                  onClick={() => void handleUpgradeLegacyFolder(folder)}
                   className="h-8 px-3 bg-primary hover:bg-primary-hover text-white rounded-lg text-xs font-semibold flex items-center gap-1 shrink-0 disabled:opacity-60"
                 >
                   {migratingId === folder.id ? (
@@ -109,24 +109,18 @@ export default function TripsSection({
       {trips.length === 0 ? (
         <div className="surface-card border-dashed rounded-2xl p-6 text-center flex flex-col items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-page border border-border text-primary flex items-center justify-center">
-            {isHangout ? <Compass size={20} /> : <Calendar size={20} />}
+            <ModeIcon size={20} />
           </div>
           <div className="flex flex-col gap-1 max-w-xs">
-            <h4 className="font-semibold text-main text-sm">
-              {isHangout ? 'No hangouts yet' : 'No vacations yet'}
-            </h4>
-            <p className="text-xs text-muted leading-relaxed">
-              {isHangout
-                ? 'Track cafe hops, day plans, dinners, and cabs on one running tab and settle in one transfer per person.'
-                : 'Organize multi-day getaways and holidays day by day with itemized bills, quick expenses, and a shared ledger.'}
-            </p>
+            <h4 className="font-semibold text-main text-sm">{meta.emptyTitle}</h4>
+            <p className="text-xs text-muted leading-relaxed">{meta.emptyDescription}</p>
           </div>
           <button
             type="button"
             onClick={() => onOpenCreateTrip(mode)}
             className="h-10 px-4 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-colors"
           >
-            <Plus size={14} /> {isHangout ? 'Start a hangout' : 'Plan a vacation'}
+            <Plus size={14} /> {meta.createTitle}
           </button>
         </div>
       ) : (
@@ -145,7 +139,7 @@ export default function TripsSection({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
-                    {isHangout ? <Compass size={18} /> : <Calendar size={18} />}
+                    <ModeIcon size={18} />
                   </div>
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5">

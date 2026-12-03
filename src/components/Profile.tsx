@@ -17,6 +17,15 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
+import { cacheKeys, invalidateCache } from '../lib/cacheKeys';
+import { storage } from '../lib/storage';
+import {
+  isValidHandle,
+  isValidUpiId,
+  normalizeHandle,
+  normalizeUpiId,
+  sanitizeHandleInput,
+} from '../lib/validators';
 import { showToast, utils } from '../lib/utils';
 import BottomSheet from './ui/BottomSheet';
 import ConfirmSheet from './ui/ConfirmSheet';
@@ -39,16 +48,12 @@ interface Props {
 
 function suggestHandle(name: string, email: string): string {
   const source = name.trim() || email.split('@')[0] || '';
-  const cleaned = source
-    .toLowerCase()
-    .replace(/\s+/g, '.')
-    .replace(/[^a-z0-9_.]/g, '')
-    .slice(0, 20);
+  const cleaned = sanitizeHandleInput(source.replace(/\s+/g, '.')).slice(0, 20);
   return cleaned.length >= 3 ? cleaned : '';
 }
 
 export default function Profile({ user, onBack, isOnboarding = false, onComplete }: Props) {
-  const cacheKey = `profile_v2_${user?.id || 'guest'}`;
+  const cacheKey = cacheKeys.profile(user?.id);
   const cached = swrCache.get<CachedProfileData>(cacheKey);
 
   const [isLoading, setIsLoading] = useState(!cached);
@@ -67,12 +72,15 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
   const [email, setEmail] = useState(cached?.email || '');
 
   useEffect(() => {
+    let active = true;
     const fetchProfile = async () => {
       if (!user) {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
         return;
       }
       const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      if (!active) return;
+
       const rawName =
         data?.name || user?.user_metadata?.full_name || user?.user_metadata?.name || '';
       const cleanName = /^Guest\s+[0-9a-f]{5}$/i.test(rawName) ? '' : rawName;
@@ -95,7 +103,10 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       });
       setIsLoading(false);
     };
-    fetchProfile();
+    void fetchProfile();
+    return () => {
+      active = false;
+    };
   }, [user, cacheKey, isOnboarding]);
 
   // Live availability check while editing @username
@@ -104,8 +115,8 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       setHandleStatus('idle');
       return;
     }
-    const clean = username.trim().replace(/^@/, '').toLowerCase();
-    if (!clean || clean === savedUsername || !/^[a-z0-9_.]{3,24}$/.test(clean)) {
+    const clean = normalizeHandle(username);
+    if (!clean || clean === savedUsername || !isValidHandle(clean)) {
       setHandleStatus('idle');
       return;
     }
@@ -128,11 +139,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       const { error } = await supabase.rpc('delete_user_account');
       if (error) throw error;
       swrCache.clearAll();
-      if (typeof window !== 'undefined') {
-        Object.keys(localStorage)
-          .filter((k) => k.startsWith('ekwly_'))
-          .forEach((k) => localStorage.removeItem(k));
-      }
+      storage.clearAllEkwlyData();
       await supabase.auth.signOut();
       showToast('Your account has been permanently deleted.', 'success');
       onBack();
@@ -147,14 +154,14 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
     e.preventDefault();
     if (!user) return;
     const trimmedName = name.trim();
-    const cleanHandle = username.trim().replace(/^@/, '').toLowerCase();
-    const trimmedUpi = upiId.trim().toLowerCase();
+    const cleanHandle = normalizeHandle(username);
+    const trimmedUpi = normalizeUpiId(upiId);
 
     if (!trimmedName) {
       showToast('Display name is required.', 'error');
       return;
     }
-    if (!cleanHandle || !/^[a-z0-9_.]{3,24}$/.test(cleanHandle)) {
+    if (!cleanHandle || !isValidHandle(cleanHandle)) {
       showToast('Choose a @username (3–24 chars: letters, numbers, _ or .).', 'error');
       return;
     }
@@ -162,7 +169,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       showToast('That @username is already taken. Try another.', 'error');
       return;
     }
-    if (trimmedUpi && !/^[\w.-]+@[\w.-]+$/i.test(trimmedUpi)) {
+    if (trimmedUpi && !isValidUpiId(trimmedUpi)) {
       showToast('Enter a valid UPI ID (e.g. name@okhdfcbank) or leave it blank.', 'error');
       return;
     }
@@ -192,10 +199,8 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       setSavedUsername(cleanHandle);
       setUpiId(trimmedUpi);
       setHandleStatus('idle');
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(`ekwly_onboarded_${user.id}`, 'true');
-      }
-      swrCache.invalidate('friends_');
+      storage.markOnboarded(user.id);
+      invalidateCache.friends();
       swrCache.set<CachedProfileData>(cacheKey, {
         name: trimmedName,
         username: cleanHandle,
@@ -220,11 +225,11 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
     : '';
 
   return (
-    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-transparent pb-28">
+    <div className="w-full flex flex-col flex-1 px-4 py-5 md:px-6 bg-transparent pb-32">
       <ConfirmSheet
         isOpen={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
-        onConfirm={executeAccountDeletion}
+        onConfirm={() => void executeAccountDeletion()}
         title="Delete account permanently"
         description="This permanently wipes your Ekwly profile, friend connections, and personal ledger records. This action cannot be undone."
         confirmLabel="Delete forever"
@@ -264,7 +269,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
               utils.haptic('light');
               setIsEditing(true);
             }}
-            className="h-9 px-3 glass-panel hover:border-primary/40 text-primary rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
+            className="h-9 px-3 surface-card hover:border-primary/40 text-primary rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
           >
             <Edit3 size={14} /> Edit
           </button>
@@ -325,14 +330,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
             <input
               type="text"
               value={username}
-              onChange={(e) =>
-                setUsername(
-                  e.target.value
-                    .replace(/^@/, '')
-                    .toLowerCase()
-                    .replace(/[^a-z0-9_.]/g, '')
-                )
-              }
+              onChange={(e) => setUsername(sanitizeHandleInput(e.target.value))}
               disabled={!isEditing}
               maxLength={24}
               placeholder="e.g. rahul.sharma"
@@ -356,7 +354,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
               <CreditCard size={13} className={isEditing ? 'text-primary' : 'text-muted'} /> UPI ID
               (optional)
             </label>
-            {upiId.trim().includes('@') && (
+            {isValidUpiId(upiId) && (
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-500">
                 <CheckCircle2 size={12} /> Active
               </span>
@@ -373,7 +371,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
           <p className="text-xs text-muted leading-relaxed">
             Used to generate 1-tap UPI links and dynamic table QRs when friends settle with you.
           </p>
-          {!isEditing && upiId.trim().includes('@') && (
+          {!isEditing && isValidUpiId(upiId) && (
             <button
               type="button"
               onClick={() => {

@@ -21,7 +21,7 @@
     "build:mobile": "node -e \"require('child_process').execSync('pnpm astro build', {stdio:'inherit', env:{...process.env, CAPACITOR_BUILD:'true'}})\" && pnpm cap sync && node scripts/configure-native.mjs",
     "build:apk": "pnpm run build:mobile && node scripts/configure-native.mjs apk-debug",
     "build:apk-release": "pnpm run build:mobile && node scripts/configure-native.mjs apk-release",
-    "build:aab": "pnpm run build:mobile && node scripts/configure-native.mjs aab-release",
+    "build:aab": "node -e \"require('child_process').execSync('pnpm astro build', {stdio:'inherit', env:{...process.env, CAPACITOR_BUILD:'true', VITE_NATIVE_STORE_BUILD:'true'}})\" && pnpm cap sync && node scripts/configure-native.mjs aab-release",
     "cap:android": "pnpm cap open android",
     "cap:ios": "pnpm cap open ios",
     "pack": "node scripts/export-audit-pack.mjs"

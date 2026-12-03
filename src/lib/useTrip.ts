@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from './supabase';
-import { swrCache } from './swrCache';
+import { invalidateCache } from './cacheKeys';
+import { getGroupMeta } from './groupMeta';
+import { generateRoomId, storage } from './storage';
 import { showToast } from './utils';
 import { triggerSuccessPulse } from '../components/ui/SuccessPulse';
 import { computeTripAnalytics, type TripChildLedgerRow, type TripChildMemberRow } from './tripMath';
@@ -24,11 +26,13 @@ export function useTrip(tripId: string | null) {
   const [upiMap, setUpiMap] = useState<Record<string, string>>({});
   const [isRealtimeActive, setIsRealtimeActive] = useState(false);
 
+  const fetchSeqRef = useRef(0);
+  const tripRef = useRef<DatabaseTrip | null>(null);
+  tripRef.current = trip;
+
   const enableRealtime = useCallback(() => {
     if (!tripId) return;
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(`ekwly_trip_rt_${tripId}`, 'true');
-    }
+    storage.setTripMultiplayer(tripId);
     setIsRealtimeActive(true);
   }, [tripId]);
 
@@ -44,12 +48,28 @@ export function useTrip(tripId: string | null) {
     return () => window.removeEventListener('ekwly:enable-trip-realtime', onEnable);
   }, [tripId, enableRealtime]);
 
+  // Auto-escalate to live Realtime whenever any linked non-host friend is added to the crew
+  useEffect(() => {
+    if (!tripId || isRealtimeActive) return;
+    const hostId = trip?.host_id || null;
+    const hasOtherLinkedUser = tripMembers.some(
+      (m) =>
+        Boolean(m.user_id) &&
+        ((hostId && m.user_id !== hostId) || (currentUserId && m.user_id !== currentUserId))
+    );
+    const isGuestView = Boolean(hostId && currentUserId && hostId !== currentUserId);
+    if (hasOtherLinkedUser || isGuestView) {
+      enableRealtime();
+    }
+  }, [tripId, isRealtimeActive, trip?.host_id, tripMembers, currentUserId, enableRealtime]);
+
   const fetchTripData = useCallback(
     async (isBackground = false) => {
       if (!tripId) {
         setIsLoading(false);
         return;
       }
+      const reqId = ++fetchSeqRef.current;
       if (!isBackground) setIsLoading(true);
 
       const [authRes, tripRes, membersRes, sessionsRes] = await Promise.all([
@@ -69,6 +89,8 @@ export function useTrip(tripId: string | null) {
           .order('expense_at', { ascending: true }),
       ]);
 
+      if (reqId !== fetchSeqRef.current) return;
+
       const activeUid = authRes.data.session?.user?.id || null;
       setCurrentUserId(activeUid);
 
@@ -81,11 +103,11 @@ export function useTrip(tripId: string | null) {
       setSessions(loadedSessions);
 
       if (loadedTrip && activeUid) {
-        const isSharedLocally =
-          typeof window !== 'undefined' &&
-          localStorage.getItem(`ekwly_trip_rt_${tripId}`) === 'true';
+        const isSharedLocally = storage.isTripMultiplayer(tripId);
         const isNotHost = loadedTrip.host_id !== activeUid;
-        const hasMultipleUsers = loadedCrew.filter((m) => Boolean(m.user_id)).length > 1;
+        const hasMultipleUsers =
+          loadedCrew.filter((m) => Boolean(m.user_id)).length > 1 ||
+          loadedCrew.some((m) => m.user_id && m.user_id !== loadedTrip.host_id);
         if (isSharedLocally || isNotHost || hasMultipleUsers) {
           setIsRealtimeActive(true);
         }
@@ -108,6 +130,8 @@ export function useTrip(tripId: string | null) {
             )
             .in('session_id', sessionIds),
         ]);
+
+        if (reqId !== fetchSeqRef.current) return;
 
         loadedChildMembers = ((cmRes.data || []) as Array<Record<string, unknown>>).map((m) => ({
           id: String(m.id),
@@ -132,7 +156,6 @@ export function useTrip(tripId: string | null) {
       setChildMembers(loadedChildMembers);
       setChildLedger(loadedChildLedger);
 
-      // Resolve UPI IDs for every linked user in crew or ledger
       const relatedUserIds = Array.from(
         new Set(
           [
@@ -147,6 +170,7 @@ export function useTrip(tripId: string | null) {
         const { data: profiles } = await supabase.rpc('get_related_profiles', {
           p_user_ids: relatedUserIds,
         });
+        if (reqId !== fetchSeqRef.current) return;
         const nextUpi: Record<string, string> = {};
         ((profiles || []) as { id: string; upi_id: string | null }[]).forEach((p) => {
           if (p.upi_id) nextUpi[`id:${p.id}`] = p.upi_id;
@@ -160,32 +184,66 @@ export function useTrip(tripId: string | null) {
   );
 
   useEffect(() => {
-    fetchTripData(false);
+    void fetchTripData(false);
+    return () => {
+      fetchSeqRef.current += 1;
+    };
   }, [fetchTripData]);
 
-  // Lazy Realtime subscription (keeps WebSockets dormant when solo)
+  // Lazy auto-escalating Realtime with DELETE detection & channel recovery
   useEffect(() => {
     if (!tripId || !isRealtimeActive) return;
+    let isInitial = true;
+    let recoveryTimer: number | null = null;
+
     const channel = supabase
       .channel(`trip-${tripId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'trips', filter: `id=eq.${tripId}` },
-        () => fetchTripData(true)
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const noun = getGroupMeta(tripRef.current?.grouping_mode).singularLower;
+            showToast(`This ${noun} was deleted by the host.`, 'default');
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('ekwly:trip-deleted', { detail: { tripId } }));
+            }
+            return;
+          }
+          void fetchTripData(true);
+        }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'trip_members', filter: `trip_id=eq.${tripId}` },
-        () => fetchTripData(true)
+        () => {
+          void fetchTripData(true);
+        }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'sessions', filter: `trip_id=eq.${tripId}` },
-        () => fetchTripData(true)
+        () => {
+          void fetchTripData(true);
+        }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          if (isInitial) {
+            isInitial = false;
+          } else {
+            void fetchTripData(true);
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
+          recoveryTimer = window.setTimeout(() => {
+            if (navigator.onLine) void fetchTripData(true);
+          }, 2500);
+        }
+      });
 
     return () => {
+      if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
       supabase.removeChannel(channel);
     };
   }, [tripId, isRealtimeActive, fetchTripData]);
@@ -249,8 +307,7 @@ export function useTrip(tripId: string | null) {
       shares: QuickExpenseParty[];
     }) => {
       if (!tripId) return false;
-      const newSessionId =
-        'qe-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+      const newSessionId = `qe-${generateRoomId()}`;
       const { error } = await supabase.rpc('add_trip_quick_expense', {
         p_trip_id: tripId,
         p_session_id: newSessionId,
@@ -264,8 +321,7 @@ export function useTrip(tripId: string | null) {
         showToast(error.message || 'Could not save expense.', 'error');
         return false;
       }
-      swrCache.invalidate('home_');
-      swrCache.invalidate('ledger_');
+      invalidateCache.afterFinancialChange();
       await fetchTripData(true);
       showToast(`Added "${params.title.trim()}".`, 'success');
       return true;
@@ -280,8 +336,7 @@ export function useTrip(tripId: string | null) {
         showToast(error.message || 'Could not delete expense.', 'error');
         return;
       }
-      swrCache.invalidate('home_');
-      swrCache.invalidate('ledger_');
+      invalidateCache.afterFinancialChange();
       await fetchTripData(true);
       showToast('Expense deleted.', 'success');
     },
@@ -290,16 +345,18 @@ export function useTrip(tripId: string | null) {
 
   const unlinkBillFromTrip = useCallback(
     async (sessionId: string) => {
+      const noun = getGroupMeta(tripRef.current?.grouping_mode).singularLower;
       const { error } = await supabase.rpc('link_session_to_trip', {
         p_session_id: sessionId,
         p_trip_id: null,
       });
       if (error) {
-        showToast(error.message || 'Could not remove bill from trip.', 'error');
+        showToast(error.message || `Could not remove bill from ${noun}.`, 'error');
         return;
       }
+      invalidateCache.afterFinancialChange();
       await fetchTripData(true);
-      showToast('Bill moved back to standalone sessions.', 'default');
+      showToast('Bill moved back to standalone bills.', 'default');
     },
     [fetchTripData]
   );
@@ -307,6 +364,7 @@ export function useTrip(tripId: string | null) {
   const linkBillToTrip = useCallback(
     async (sessionId: string) => {
       if (!tripId) return;
+      const noun = getGroupMeta(tripRef.current?.grouping_mode).singularLower;
       const { error } = await supabase.rpc('link_session_to_trip', {
         p_session_id: sessionId,
         p_trip_id: tripId,
@@ -315,8 +373,9 @@ export function useTrip(tripId: string | null) {
         showToast(error.message || 'Could not link bill.', 'error');
         return;
       }
+      invalidateCache.afterFinancialChange();
       await fetchTripData(true);
-      showToast('Bill added to trip.', 'success');
+      showToast(`Bill added to ${noun}.`, 'success');
     },
     [tripId, fetchTripData]
   );
@@ -340,8 +399,7 @@ export function useTrip(tripId: string | null) {
         showToast(error.message || 'Could not settle transfer.', 'error');
         return;
       }
-      swrCache.invalidate('home_');
-      swrCache.invalidate('ledger_');
+      invalidateCache.afterFinancialChange();
       await fetchTripData(true);
       triggerSuccessPulse('Transfer settled');
       showToast(`Settled ${params.partyBName} → ${params.partyAName}.`, 'success');
@@ -351,18 +409,18 @@ export function useTrip(tripId: string | null) {
 
   const settleEntireTrip = useCallback(async () => {
     if (!tripId) return;
+    const meta = getGroupMeta(tripRef.current?.grouping_mode);
     const { error } = await supabase.rpc('settle_trip_ledger', {
       p_trip_id: tripId,
     });
     if (error) {
-      showToast(error.message || 'Could not settle trip.', 'error');
+      showToast(error.message || `Could not settle ${meta.singularLower}.`, 'error');
       return;
     }
-    swrCache.invalidate('home_');
-    swrCache.invalidate('ledger_');
+    invalidateCache.afterFinancialChange();
     await fetchTripData(true);
-    triggerSuccessPulse('Trip settled');
-    showToast('All transfers in this trip marked settled.', 'success');
+    triggerSuccessPulse(`${meta.singular} settled`);
+    showToast(`All transfers in this ${meta.singularLower} marked settled.`, 'success');
   }, [tripId, fetchTripData]);
 
   const updateTripSettings = useCallback(
@@ -370,24 +428,25 @@ export function useTrip(tripId: string | null) {
       if (!tripId) return;
       const { error } = await supabase.from('trips').update(updates).eq('id', tripId);
       if (error) {
-        showToast(error.message || 'Could not update trip settings.', 'error');
+        showToast(error.message || 'Could not update workspace settings.', 'error');
         return;
       }
       setTrip((prev) => (prev ? { ...prev, ...updates } : prev));
-      swrCache.invalidate('home_');
+      invalidateCache.home();
     },
     [tripId]
   );
 
   const deleteTrip = useCallback(async () => {
     if (!tripId) return false;
+    const meta = getGroupMeta(tripRef.current?.grouping_mode);
     const { error } = await supabase.from('trips').delete().eq('id', tripId);
     if (error) {
-      showToast(error.message || 'Could not delete trip.', 'error');
+      showToast(error.message || `Could not delete ${meta.singularLower}.`, 'error');
       return false;
     }
-    swrCache.invalidate('home_');
-    showToast('Trip deleted (individual bills kept safely in history).', 'success');
+    invalidateCache.afterFinancialChange();
+    showToast(`${meta.singular} deleted (individual bills kept safely in history).`, 'success');
     return true;
   }, [tripId]);
 

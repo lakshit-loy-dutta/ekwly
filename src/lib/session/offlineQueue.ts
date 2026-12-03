@@ -3,11 +3,12 @@ import { showToast, utils } from '../utils';
 
 export type QueuePayload = object | object[] | null;
 export type QueueMatch = string | Record<string, unknown> | undefined;
+export type QueueAction = 'UPSERT' | 'DELETE' | 'UPDATE' | 'RPC';
 
 export interface QueuedMutation {
   id: string;
-  table: string;
-  action: 'UPSERT' | 'DELETE' | 'UPDATE';
+  table: string; // For action === 'RPC', stores the Postgres RPC function name
+  action: QueueAction;
   payload: QueuePayload;
   matchData?: QueueMatch;
   timestamp: number;
@@ -39,7 +40,7 @@ function writeQueue(queue: QueuedMutation[]): void {
 
 export const enqueueMutation = (
   table: string,
-  action: 'UPSERT' | 'DELETE' | 'UPDATE',
+  action: QueueAction,
   payload: QueuePayload,
   matchData?: QueueMatch
 ) => {
@@ -55,6 +56,10 @@ export const enqueueMutation = (
     retries: 0,
   });
   writeQueue(queue);
+};
+
+export const enqueueRpc = (fnName: string, params: Record<string, unknown>) => {
+  enqueueMutation(fnName, 'RPC', params);
 };
 
 export const processOfflineQueue = (): Promise<void> => {
@@ -75,7 +80,14 @@ export const processOfflineQueue = (): Promise<void> => {
         try {
           let dbError: { code?: string; message?: string } | null = null;
 
-          if (task.action === 'UPSERT') {
+          if (task.action === 'RPC') {
+            const rpcParams =
+              task.payload && typeof task.payload === 'object' && !Array.isArray(task.payload)
+                ? (task.payload as Record<string, unknown>)
+                : {};
+            const { error } = await supabase.rpc(task.table, rpcParams);
+            dbError = error;
+          } else if (task.action === 'UPSERT') {
             const onConflict = typeof task.matchData === 'string' ? task.matchData : undefined;
             const { error } = await supabase
               .from(task.table)

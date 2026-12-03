@@ -136,7 +136,7 @@ function getFaultPresentation(fault: FaultSource): {
     case 'quota':
       return {
         badge: 'Monthly free limit reached',
-        responsibility: 'Upgrade to Pro or a ₹49 Trip Pass for unlimited scans.',
+        responsibility: 'Upgrade to Pro or a ₹49 7-Day Vacation Pass for unlimited scans.',
         toneClass: 'bg-primary/12 border-primary/35 text-primary',
       };
     default:

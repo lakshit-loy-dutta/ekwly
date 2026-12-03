@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../supabase';
 import { processOfflineQueue } from './offlineQueue';
-import { utils } from '../utils';
+import { storage } from '../storage';
+import { showToast, utils } from '../utils';
 import type { BillItem, SessionLedgerRow, TaxPreset } from '../types';
 import type { DBMember, DBClaim, SessionRules } from '../useSession';
 
@@ -40,7 +41,6 @@ function mapDbSessionRules(sessionRow: Record<string, unknown>): SessionRules {
     sessionRow.post_tax_discount_value && Number(sessionRow.post_tax_discount_value) > 0
       ? sessionRow.post_tax_discount_value.toString()
       : '';
-
   return {
     venueName: typeof sessionRow.venue_name === 'string' ? sessionRow.venue_name : '',
     isScApplicable: Boolean(sessionRow.is_sc_applicable),
@@ -84,7 +84,6 @@ export function useSessionSync(sessionId: string | null) {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [sessionStatus, setSessionStatus] = useState<'draft' | 'locked' | 'archived'>('draft');
   const [isRealtimeActive, setIsRealtimeActive] = useState(false);
-
   const [sessionRules, setSessionRules] = useState<SessionRules>({
     venueName: '',
     isScApplicable: false,
@@ -104,15 +103,22 @@ export function useSessionSync(sessionId: string | null) {
   const [claims, setClaims] = useState<DBClaim[]>([]);
   const [ledger, setLedger] = useState<SessionLedgerRow[]>([]);
 
+  const fetchSeqRef = useRef(0);
+  const lastWakeFetchRef = useRef<number>(0);
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setCurrentUserId(data.session?.user?.id || null));
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (active) setCurrentUserId(data.session?.user?.id || null);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const enableRealtime = useCallback(() => {
     if (!sessionId) return;
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(`ekwly_multiplayer_${sessionId}`, 'true');
-    }
+    storage.setSessionMultiplayer(sessionId);
     setIsRealtimeActive(true);
   }, [sessionId]);
 
@@ -128,9 +134,24 @@ export function useSessionSync(sessionId: string | null) {
     return () => window.removeEventListener('ekwly:enable-realtime', onEnableEvent);
   }, [sessionId, enableRealtime]);
 
+  // Auto-escalate to live Realtime whenever any linked non-host friend is seated at the table
+  useEffect(() => {
+    if (!sessionId || isRealtimeActive) return;
+    const hasOtherLinkedUser = members.some(
+      (m) =>
+        Boolean(m.user_id) &&
+        ((hostId && m.user_id !== hostId) || (currentUserId && m.user_id !== currentUserId))
+    );
+    const isGuestView = Boolean(hostId && currentUserId && hostId !== currentUserId);
+    if (hasOtherLinkedUser || isGuestView) {
+      enableRealtime();
+    }
+  }, [sessionId, isRealtimeActive, members, hostId, currentUserId, enableRealtime]);
+
   const fetchSessionData = useCallback(
     async (isBackground = false) => {
       if (!sessionId) return;
+      const reqId = ++fetchSeqRef.current;
       if (!isBackground) setIsLoading(true);
 
       const [itemsRes, membersRes, claimsRes, sessionRes, ledgerRes, taxRes, authRes] =
@@ -143,6 +164,9 @@ export function useSessionSync(sessionId: string | null) {
           supabase.from('tax_presets').select('*').eq('session_id', sessionId),
           supabase.auth.getSession(),
         ]);
+
+      // Discard stale out-of-order responses
+      if (reqId !== fetchSeqRef.current) return;
 
       const activeUid = authRes.data.session?.user?.id || null;
       if (activeUid) setCurrentUserId(activeUid);
@@ -172,17 +196,13 @@ export function useSessionSync(sessionId: string | null) {
         }));
         setMembers(mappedMembers);
 
-        const isShared =
-          typeof window !== 'undefined' &&
-          localStorage.getItem(`ekwly_multiplayer_${sessionId}`) === 'true';
+        const isShared = storage.isSessionMultiplayer(sessionId);
         const isGuestJoining =
           Boolean(sessionRes.data?.host_id && activeUid && sessionRes.data.host_id !== activeUid) ||
-          (typeof window !== 'undefined' &&
-            localStorage.getItem(`ekwly_host_${sessionId}`) !== 'true');
+          (!sessionRes.data?.host_id && !storage.isSessionHostFlag(sessionId));
         const hasMultipleLinkedUsers =
           mappedMembers.filter((m) => Boolean(m.user_id)).length > 1 ||
           mappedMembers.some((m) => m.user_id && m.user_id !== sessionRes.data?.host_id);
-
         if (isShared || isGuestJoining || hasMultipleLinkedUsers) {
           setIsRealtimeActive(true);
         }
@@ -191,19 +211,17 @@ export function useSessionSync(sessionId: string | null) {
       if (ledgerRes.data) {
         setLedger((ledgerRes.data as Record<string, unknown>[]).map(mapDbLedgerRow));
       }
-
       if (!isBackground) setIsLoading(false);
     },
     [sessionId]
   );
 
-  const lastWakeFetchRef = useRef<number>(0);
   useEffect(() => {
     if (!sessionId) {
       setIsLoading(false);
       return;
     }
-    fetchSessionData(false);
+    void fetchSessionData(false);
 
     const handleWakeUp = async (force = false) => {
       const now = Date.now();
@@ -222,7 +240,6 @@ export function useSessionSync(sessionId: string | null) {
     };
     window.addEventListener('focus', onFocus);
     window.addEventListener('online', onOnline);
-
     return () => {
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('online', onOnline);
@@ -231,18 +248,29 @@ export function useSessionSync(sessionId: string | null) {
 
   useEffect(() => {
     if (!sessionId || !isRealtimeActive) return;
-
     let isInitialSubscription = true;
+    let recoveryTimer: number | null = null;
 
     const channel = supabase
       .channel(`session-${sessionId}`)
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` },
+        { event: '*', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` },
         (payload) => {
-          setSessionStatus(payload.new.status);
-          setHostId(payload.new.host_id);
-          setSessionRules(mapDbSessionRules(payload.new));
+          if (payload.eventType === 'DELETE') {
+            showToast('This bill was deleted by the host.', 'default');
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('ekwly:session-deleted', { detail: { sessionId } })
+              );
+            }
+            return;
+          }
+          if (payload.eventType === 'UPDATE' && payload.new) {
+            setSessionStatus(payload.new.status);
+            setHostId(payload.new.host_id);
+            setSessionRules(mapDbSessionRules(payload.new));
+          }
         }
       )
       .on(
@@ -378,12 +406,18 @@ export function useSessionSync(sessionId: string | null) {
           if (isInitialSubscription) {
             isInitialSubscription = false;
           } else {
-            fetchSessionData(true);
+            void fetchSessionData(true);
           }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
+          recoveryTimer = window.setTimeout(() => {
+            if (navigator.onLine) void fetchSessionData(true);
+          }, 2500);
         }
       });
 
     return () => {
+      if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
       supabase.removeChannel(channel);
     };
   }, [sessionId, isRealtimeActive, fetchSessionData]);

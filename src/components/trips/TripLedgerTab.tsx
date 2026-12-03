@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import QRCode from 'react-qr-code';
 import {
   CheckCircle2,
@@ -12,6 +12,9 @@ import {
   Share2,
   Smartphone,
 } from 'lucide-react';
+import { getGroupMeta } from '../../lib/groupMeta';
+import { renderQrValueToSvgElement } from '../../lib/qrCanvas';
+import { isValidUpiId, normalizeUpiId } from '../../lib/validators';
 import { showToast, utils } from '../../lib/utils';
 import type { TripAnalyticsSummary, TripConsolidatedTransfer } from '../../lib/tripMath';
 import type { DatabaseTrip } from '../../lib/types';
@@ -61,8 +64,8 @@ export default function TripLedgerTab({
   const [exportingAction, setExportingAction] = useState<
     'bento' | 'pdf-download' | 'pdf-share' | null
   >(null);
-  const transferQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const creditorQrRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const meta = getGroupMeta(trip.grouping_mode);
 
   const uniqueCreditors = (() => {
     const map = new Map<string, { key: string; name: string; upiId: string }>();
@@ -74,22 +77,39 @@ export default function TripLedgerTab({
     return Array.from(map.values());
   })();
 
-  const collectQrRefs = (): TripExportQrRefs => {
-    const transferQrMap: Record<string, SVGElement | null> = {};
-    for (const t of analytics.consolidatedTransfers) {
-      transferQrMap[t.id] = transferQrRefs.current[t.id]?.querySelector('svg') || null;
-    }
-    const creditorQrMap: Record<string, SVGElement | null> = {};
-    for (const c of uniqueCreditors) {
-      creditorQrMap[c.key] = creditorQrRefs.current[c.key]?.querySelector('svg') || null;
-    }
-    return { transferQrMap, creditorQrMap };
+  const collectQrRefsLazy = async (): Promise<TripExportQrRefs> => {
+    const transfersWithUpi = analytics.consolidatedTransfers.filter((t) =>
+      Boolean(upiMap[t.toKey])
+    );
+    const transferEntries =
+      transfersWithUpi.length <= 4
+        ? await Promise.all(
+            transfersWithUpi.map(async (t) => {
+              const uri = utils.buildUpiUrl({
+                upiId: upiMap[t.toKey],
+                payeeName: t.toName,
+                amount: t.amount,
+                note: `Ekwly: ${trip.name}`,
+              });
+              return [t.id, await renderQrValueToSvgElement(uri, 200)] as const;
+            })
+          )
+        : [];
+    const creditorEntries = await Promise.all(
+      uniqueCreditors.map(async (c) => {
+        const openUri = `upi://pay?pa=${encodeURIComponent(c.upiId)}&pn=${encodeURIComponent(c.name)}&cu=INR`;
+        return [c.key, await renderQrValueToSvgElement(openUri, 200)] as const;
+      })
+    );
+    return {
+      transferQrMap: Object.fromEntries(transferEntries) as Record<string, SVGElement | null>,
+      creditorQrMap: Object.fromEntries(creditorEntries) as Record<string, SVGElement | null>,
+    };
   };
 
   const mySummary = currentUserId
     ? analytics.memberSummaries.find((m) => m.userId === currentUserId)
     : undefined;
-
   const activeQrUpi = activeQrTransfer ? upiMap[activeQrTransfer.toKey] || null : null;
   const activeQrUri =
     activeQrTransfer && activeQrUpi
@@ -103,8 +123,8 @@ export default function TripLedgerTab({
 
   const handleSaveManualUpi = () => {
     if (!activeQrTransfer) return;
-    const trimmed = inlineUpiInput.trim().toLowerCase();
-    if (!trimmed || !/^[\w.-]+@[\w.-]+$/i.test(trimmed)) {
+    const trimmed = normalizeUpiId(inlineUpiInput);
+    if (!trimmed || !isValidUpiId(trimmed)) {
       showToast('Enter a valid UPI ID (e.g. name@okaxis).', 'error');
       return;
     }
@@ -115,49 +135,12 @@ export default function TripLedgerTab({
 
   return (
     <div className="w-full flex flex-col gap-5 px-4 sm:px-6 pt-4 pb-28">
-      {/* Hidden QR SVGs for Per-Transfer & Open-Amount Creditor Exports */}
-      <div className="hidden" aria-hidden="true">
-        {analytics.consolidatedTransfers.map((t) => {
-          const upi = upiMap[t.toKey];
-          if (!upi) return null;
-          const uri = utils.buildUpiUrl({
-            upiId: upi,
-            payeeName: t.toName,
-            amount: t.amount,
-            note: `Ekwly: ${trip.name}`,
-          });
-          return (
-            <div
-              key={t.id}
-              ref={(el) => {
-                transferQrRefs.current[t.id] = el;
-              }}
-            >
-              <QRCode value={uri} size={200} />
-            </div>
-          );
-        })}
-        {uniqueCreditors.map((c) => {
-          const openUri = `upi://pay?pa=${encodeURIComponent(c.upiId)}&pn=${encodeURIComponent(c.name)}&cu=INR`;
-          return (
-            <div
-              key={c.key}
-              ref={(el) => {
-                creditorQrRefs.current[c.key] = el;
-              }}
-            >
-              <QRCode value={openUri} size={200} />
-            </div>
-          );
-        })}
-      </div>
-
       <ConfirmSheet
         isOpen={Boolean(pendingPairSettle)}
         onClose={() => setPendingPairSettle(null)}
         onConfirm={() => {
           if (!pendingPairSettle) return;
-          onSettlePair({
+          void onSettlePair({
             partyAId: pendingPairSettle.toUserId,
             partyAName: pendingPairSettle.toName,
             partyBId: pendingPairSettle.fromUserId,
@@ -173,24 +156,22 @@ export default function TripLedgerTab({
         confirmLabel="Mark paid"
         variant="success"
       />
-
-      {/* Dynamic noun for hangout vs vacation */}
       <ConfirmSheet
         isOpen={confirmSettleAll}
         onClose={() => setConfirmSettleAll(false)}
-        onConfirm={onSettleEntireTrip}
-        title={`Settle entire ${trip.grouping_mode === 'continuous' ? 'hangout' : 'vacation'}?`}
+        onConfirm={() => void onSettleEntireTrip()}
+        title={`Settle entire ${meta.singularLower}?`}
         description={`Mark every remaining unsettled balance across "${trip.name}" as paid?`}
         confirmLabel="Mark all paid"
         variant="success"
       />
 
-      {/* Trip Financial Hero Card */}
+      {/* Group Financial Hero Card */}
       <div className="glass-hero rounded-3xl p-5 text-white flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col">
             <span className="text-white/80 text-xs font-medium">
-              Total {trip.grouping_mode === 'continuous' ? 'hangout' : 'vacation'} spend
+              Total {meta.singularLower} spend
             </span>
             <span className="text-3xl font-extrabold tracking-tight tabular-nums mt-0.5">
               <AnimatedNumber value={analytics.totalSpend} />
@@ -200,7 +181,6 @@ export default function TripLedgerTab({
             {analytics.lockedCount} locked
           </span>
         </div>
-
         <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-white/18 text-xs">
           <div className="flex flex-col">
             <span className="text-white/75">Average / person</span>
@@ -224,7 +204,7 @@ export default function TripLedgerTab({
       {analytics.draftCount > 0 && (
         <div className="surface-card border-amber-500/35 rounded-xl px-3.5 py-2.5 text-xs text-amber-500 font-medium">
           {analytics.draftCount} draft {analytics.draftCount === 1 ? 'bill is' : 'bills are'} still
-          open. Lock them on the Stops tab to include them in final transfers.
+          open. Lock them on the {meta.tabLabel} tab to include them in final transfers.
         </div>
       )}
 
@@ -244,13 +224,12 @@ export default function TripLedgerTab({
             </button>
           )}
         </div>
-
         <div className="surface-card rounded-2xl divide-y divide-border overflow-hidden">
           {analytics.consolidatedTransfers.length === 0 ? (
             <div className="p-7 text-center text-sm text-muted">
               {analytics.lockedCount === 0
                 ? 'Add a quick expense or lock a venue bill to calculate transfers.'
-                : 'Everyone is settled up across this trip.'}
+                : `Everyone is settled up across this ${meta.singularLower}.`}
             </div>
           ) : (
             analytics.consolidatedTransfers.map((t) => {
@@ -274,7 +253,6 @@ export default function TripLedgerTab({
                 upiId: creditorUpi,
                 isReminder: true,
               });
-
               return (
                 <div key={t.id} className="p-4 flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2">
@@ -298,7 +276,6 @@ export default function TripLedgerTab({
                       </button>
                     )}
                   </div>
-
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     {upiDeepLink && !amICreditor && (
                       <a
@@ -380,7 +357,7 @@ export default function TripLedgerTab({
         </section>
       )}
 
-      {/* Trip Export Actions (wired to revamped Trip Bento & PDF builders in Stage 5B-2) */}
+      {/* Group Export Actions */}
       {(onExportTripBento || onExportTripPdf) && analytics.lockedCount > 0 && (
         <div className="flex flex-col gap-2.5 pt-1">
           {onExportTripBento && (
@@ -391,7 +368,8 @@ export default function TripLedgerTab({
                 utils.haptic('medium');
                 setExportingAction('bento');
                 try {
-                  await onExportTripBento(collectQrRefs());
+                  const refs = await collectQrRefsLazy();
+                  await onExportTripBento(refs);
                 } finally {
                   setExportingAction(null);
                 }
@@ -404,7 +382,7 @@ export default function TripLedgerTab({
                 </>
               ) : (
                 <>
-                  <ImageIcon size={16} /> Share trip summary card (with QR)
+                  <ImageIcon size={16} /> Share {meta.singularLower} summary card (with QR)
                 </>
               )}
             </button>
@@ -417,7 +395,8 @@ export default function TripLedgerTab({
                 onClick={async () => {
                   setExportingAction('pdf-download');
                   try {
-                    await onExportTripPdf('download', collectQrRefs());
+                    const refs = await collectQrRefsLazy();
+                    await onExportTripPdf('download', refs);
                   } finally {
                     setExportingAction(null);
                   }
@@ -437,7 +416,8 @@ export default function TripLedgerTab({
                 onClick={async () => {
                   setExportingAction('pdf-share');
                   try {
-                    await onExportTripPdf('share', collectQrRefs());
+                    const refs = await collectQrRefsLazy();
+                    await onExportTripPdf('share', refs);
                   } finally {
                     setExportingAction(null);
                   }
@@ -473,7 +453,6 @@ export default function TripLedgerTab({
               </p>
               <p className="text-xs text-muted mt-0.5">{trip.name}</p>
             </div>
-
             {activeQrUpi ? (
               <>
                 <div className="bg-white p-5 rounded-3xl border border-border">

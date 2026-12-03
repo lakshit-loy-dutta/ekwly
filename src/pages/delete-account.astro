@@ -1,180 +1,133 @@
 ---
-import '../styles/global.css';
-
-const baseUrl = import.meta.env.BASE_URL.replace(/\/$/, '');
+import LegalLayout from '../layouts/LegalLayout.astro';
 ---
 
-<!doctype html>
-<html lang="en" data-theme="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Account & Data Deletion | Ekwly</title>
-    <link rel="icon" href={`${baseUrl}/favicon.ico`} type="image/x-icon" />
-    {/* Ensure dark/light mode matches user preference */}
-    <script is:inline>
-      const savedTheme = localStorage.getItem('ekwly_theme') || localStorage.getItem('theme');
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const theme = savedTheme || (prefersDark ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.style.colorScheme = theme;
-      if (theme === 'dark') {
-        document.documentElement.classList.add('dark');
-      }
-    </script>
-  </head>
-  <body class="bg-page text-main antialiased selection:bg-primary-light selection:text-primary min-h-screen py-10 px-4 md:px-8">
-    <main class="max-w-3xl mx-auto bg-surface border border-border rounded-2xl p-6 md:p-10 shadow-sm">
-      <div class="mb-6 pb-4 border-b border-border flex items-center justify-between">
-        <a
-          href={`${baseUrl}/`}
-          class="text-sm font-semibold text-primary hover:text-primary-hover transition-colors">
-          &larr; Return to Ekwly App
-        </a>
-        <span class="text-xs font-bold text-danger uppercase tracking-widest">
-          Data Privacy Portal
-        </span>
-      </div>
+<LegalLayout title="Account & Data Deletion" updated="December 3, 2026">
+  <p>
+    Delete your Ekwly account and all associated personal data immediately from inside the app, or
+    submit a web deletion request below.
+  </p>
 
-      <h1 class="text-3xl font-extrabold tracking-tight text-main mb-2">
-        Account &amp; Data Deletion
-      </h1>
-      <p class="text-sm text-muted mb-8">
-        Delete your Ekwly account and all associated personal data immediately from inside the app,
-        or submit a web deletion request below.
-      </p>
+  <div class="bg-primary/5 border border-primary/20 rounded-2xl p-5 mb-8">
+    <h2 style="margin-top: 0; font-size: 1.1rem; color: var(--color-primary);">
+      Option 1: Instant In-App Deletion (Immediate Wipe)
+    </h2>
+    <p style="margin-bottom: 0.75rem;">
+      If you are signed into Ekwly on web or mobile, you can wipe your account in 10 seconds:
+    </p>
+    <ol class="list-decimal list-inside space-y-1.5 text-sm text-muted">
+      <li>Tap your profile avatar in the top-right corner of the app.</li>
+      <li>
+        Tap the <strong class="text-main">Edit Profile (Pencil)</strong> button.
+      </li>
+      <li>
+        Scroll to the bottom and tap <strong class="text-danger">Delete account permanently</strong>
+        .
+      </li>
+      <li>
+        Type <strong class="text-main font-mono">DELETE</strong> to confirm. Your authentication
+        record, profile, <code>@username</code>, UPI ID, Saved Squads, and connections are wiped
+        immediately via cascading database deletion.
+      </li>
+    </ol>
+  </div>
 
-      <section class="space-y-6 text-sm text-main/90 leading-relaxed">
-        <div class="bg-primary/5 border border-primary/15 rounded-xl p-5">
-          <h2 class="text-base font-bold text-primary mb-1">
-            Option 1: Instant In-App Deletion (Immediate Wipe)
-          </h2>
-          <p class="text-muted text-xs leading-relaxed mb-3">
-            If you are signed into Ekwly on web or mobile, you can wipe your account in 10 seconds:
-          </p>
-          <ol class="list-decimal list-inside space-y-1.5 text-xs text-muted">
-            <li>Tap your profile avatar in the top-right corner of the app.</li>
-            <li>
-              Tap the <strong class="text-main">Edit Profile (Pencil)</strong> button.
-            </li>
-            <li>
-              Scroll to the bottom and tap{' '}
-              <strong class="text-danger">Delete Account Permanently</strong>.
-            </li>
-            <li>
-              Type <strong class="text-main font-mono">DELETE</strong> to confirm. Your
-              authentication record, profile, UPI ID, and connections are wiped immediately via
-              cascading database deletion.
-            </li>
-          </ol>
-        </div>
+  <h2>Option 2: Web Deletion Request</h2>
+  <p>
+    If you have uninstalled the mobile app or cannot access your device, submit your registered
+    account email below. All associated server records are purged within 7 calendar days.
+  </p>
 
-        <div>
-          <h2 class="text-lg font-bold text-main mb-2">Option 2: Web Deletion Request</h2>
-          <p class="text-muted mb-4">
-            If you have uninstalled the mobile app or cannot access your device, submit your
-            registered account email below. All associated server records are purged within 7
-            calendar days.
-          </p>
+  <form
+    id="ekwly-delete-form"
+    class="bg-surface border border-border rounded-2xl p-5 md:p-6 space-y-4 mb-8">
+    <div>
+      <label for="email" class="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
+        Registered Account Email
+      </label>
+      <input
+        type="email"
+        id="email"
+        name="email"
+        required
+        placeholder="name@example.com"
+        class="w-full h-11 bg-page border border-border rounded-xl px-3.5 text-main font-medium focus:outline-none focus:border-primary"
+      />
+    </div>
 
-          <form
-            id="ekwly-delete-form"
-            class="bg-page border border-border rounded-xl p-4 md:p-6 space-y-4">
-            <div>
-              <label
-                for="email"
-                class="block text-xs font-bold uppercase tracking-wider text-muted mb-1">
-                Registered Account Email
-              </label>
-              <input
-                type="email"
-                id="email"
-                name="email"
-                required
-                placeholder="name@example.com"
-                class="w-full h-11 bg-surface border border-border rounded-lg px-3 text-main font-medium focus:outline-none focus:border-primary"
-              />
-            </div>
+    <div>
+      <label
+        for="reason"
+        class="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
+        Reason for Removal (Optional)
+      </label>
+      <textarea
+        id="reason"
+        name="reason"
+        rows="3"
+        placeholder="Optional feedback..."
+        class="w-full bg-page border border-border rounded-xl p-3.5 text-main text-sm focus:outline-none focus:border-primary resize-none"></textarea>
+    </div>
 
-            <div>
-              <label
-                for="reason"
-                class="block text-xs font-bold uppercase tracking-wider text-muted mb-1">
-                Reason for Removal (Optional)
-              </label>
-              <textarea
-                id="reason"
-                name="reason"
-                rows="3"
-                placeholder="Optional feedback..."
-                class="w-full bg-surface border border-border rounded-lg p-3 text-main text-sm focus:outline-none focus:border-primary resize-none"></textarea>
-            </div>
+    <button
+      type="submit"
+      class="w-full h-11 bg-danger hover:bg-danger/90 active:scale-[0.99] text-white font-bold rounded-xl text-sm transition-all shadow-sm">
+      Submit Permanent Deletion Request
+    </button>
 
-            <button
-              type="submit"
-              class="w-full h-11 bg-danger hover:bg-danger/90 active:scale-[0.99] text-white font-bold rounded-lg text-sm transition-all shadow-sm">
-              Submit Permanent Deletion Request
-            </button>
+    <div
+      id="delete-confirm-banner"
+      class="hidden p-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 text-xs font-semibold leading-relaxed">
+      Your deletion request has been prepared in your email client addressed to our Data Protection
+      Officer (<strong>lloy.dutta@gmail.com</strong>). Send the email to complete verification, or
+      use Option 1 inside the app for an instant automated wipe.
+    </div>
+  </form>
 
-            <div
-              id="delete-confirm-banner"
-              class="hidden p-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold leading-relaxed">
-              Your deletion request has been prepared in your email client addressed to our Data
-              Protection Officer (<strong>lloy.dutta@gmail.com</strong>). Send the email to complete
-              verification, or use Option 1 inside the app for an instant automated wipe.
-            </div>
-          </form>
-        </div>
+  <h2>What Data Is Deleted?</h2>
+  <ul>
+    <li>
+      <strong>Permanently Purged Immediately:</strong> Authentication UID, display name,{' '}
+      <code>@username</code> handle, email address, linked UPI ID (VPA), friend connections, Saved
+      Squads, and AI scan quota logs.
+    </li>
+    <li>
+      <strong>Anonymized Shared Session Records:</strong> Historical group bills, hangouts, and
+      vacations where other participants remain active retain only non-identifiable fallback
+      first-name text so other users&apos; math totals do not break.
+    </li>
+  </ul>
 
-        <div>
-          <h2 class="text-lg font-bold text-main mb-2">What Data Is Deleted?</h2>
-          <ul class="list-disc list-inside space-y-1.5 text-muted">
-            <li>
-              <strong class="text-main">Permanently Purged Immediately:</strong> Authentication UID,
-              display name, email address, linked UPI ID (VPA), friend connections, and AI scan
-              quota logs.
-            </li>
-            <li>
-              <strong class="text-main">Anonymized Shared Session Records:</strong> Historical group
-              bills where other participants remain active retain only non-identifiable fallback
-              first-name text so other users&apos; math totals do not break.
-            </li>
-          </ul>
-        </div>
-      </section>
-    </main>
+  <script is:inline>
+    const form = document.getElementById('ekwly-delete-form');
+    const banner = document.getElementById('delete-confirm-banner');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const emailInput = document.getElementById('email');
+        const reasonInput = document.getElementById('reason');
+        const emailVal = emailInput ? emailInput.value.trim() : '';
+        const reasonVal = reasonInput
+          ? reasonInput.value.trim()
+          : 'User requested account deletion';
+        if (!emailVal) return;
 
-    <script is:inline>
-      const form = document.getElementById('ekwly-delete-form');
-      const banner = document.getElementById('delete-confirm-banner');
-      if (form) {
-        form.addEventListener('submit', function (e) {
-          e.preventDefault();
-          const emailInput = document.getElementById('email');
-          const reasonInput = document.getElementById('reason');
-          const emailVal = emailInput ? emailInput.value.trim() : '';
-          const reasonVal = reasonInput
-            ? reasonInput.value.trim()
-            : 'User requested account deletion';
-          if (!emailVal) return;
+        const subject = encodeURIComponent('Ekwly Account & Data Deletion Request — ' + emailVal);
+        const body = encodeURIComponent(
+          'Please permanently delete my Ekwly account and all associated personal data.\n\n' +
+            'Registered Email: ' +
+            emailVal +
+            '\n' +
+            'Reason: ' +
+            reasonVal +
+            '\n' +
+            'Timestamp: ' +
+            new Date().toISOString()
+        );
 
-          const subject = encodeURIComponent('Ekwly Account & Data Deletion Request — ' + emailVal);
-          const body = encodeURIComponent(
-            'Please permanently delete my Ekwly account and all associated personal data.\n\n' +
-              'Registered Email: ' +
-              emailVal +
-              '\n' +
-              'Reason: ' +
-              reasonVal +
-              '\n' +
-              'Timestamp: ' +
-              new Date().toISOString()
-          );
-
-          if (banner) banner.classList.remove('hidden');
-          window.location.href = 'mailto:lloy.dutta@gmail.com?subject=' + subject + '&body=' + body;
-        });
-      }
-    </script>
-  </body>
-</html>
+        if (banner) banner.classList.remove('hidden');
+        window.location.href = 'mailto:lloy.dutta@gmail.com?subject=' + subject + '&body=' + body;
+      });
+    }
+  </script>
+</LegalLayout>

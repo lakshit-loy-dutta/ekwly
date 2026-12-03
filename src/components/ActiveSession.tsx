@@ -23,9 +23,11 @@ interface Props {
 }
 
 function ActiveSessionContent({
+  sessionId,
   initialName,
   onExit,
 }: {
+  sessionId: string | null;
   initialName?: string | null;
   onExit: () => void;
 }) {
@@ -50,10 +52,26 @@ function ActiveSessionContent({
   const [headerSlotEl, setHeaderSlotEl] = useState<HTMLElement | null>(null);
   const [showPayerSheet, setShowPayerSheet] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
+
+  const effectiveIsHost = hostId && currentUserId ? hostId === currentUserId : isHost;
 
   useEffect(() => {
     setHeaderSlotEl(document.getElementById('ekwly-header-subnav'));
   }, []);
+
+  useEffect(() => {
+    if (!sessionId || typeof window === 'undefined') return;
+    const onDeleted = (e: Event) => {
+      const custom = e as CustomEvent<{ sessionId?: string }>;
+      if (!custom.detail?.sessionId || custom.detail.sessionId === sessionId) {
+        onExitRef.current();
+      }
+    };
+    window.addEventListener('ekwly:session-deleted', onDeleted);
+    return () => window.removeEventListener('ekwly:session-deleted', onDeleted);
+  }, [sessionId]);
 
   useEffect(() => {
     if (!hasEditedTitleRef.current && !receiptTitle && sessionRules.venueName) {
@@ -75,7 +93,7 @@ function ActiveSessionContent({
   const totalPaid = members.reduce((sum, m) => sum + (m.paid_amount || 0), 0);
 
   const assignSinglePayer = async (targetMemberId: string) => {
-    if (!isHost || grandTotal <= 0) return;
+    if (!effectiveIsHost || grandTotal <= 0) return;
     utils.haptic('light');
     await actions.batchUpdateMemberPaymentsInDB(
       members.map((m) => ({
@@ -86,7 +104,7 @@ function ActiveSessionContent({
   };
 
   const applySmartCashierDefault = async () => {
-    if (!isHost || members.length === 0 || grandTotal <= 0) return;
+    if (!effectiveIsHost || members.length === 0 || grandTotal <= 0) return;
     if (totalPaid === 0) {
       const hostMember =
         members.find((m) => m.user_id && (m.user_id === hostId || m.user_id === currentUserId)) ||
@@ -116,10 +134,8 @@ function ActiveSessionContent({
     if (items.length === 0) {
       return showToast('Add at least one item before locking the bill.', 'error');
     }
-
     let updatedMembers = [...members];
     const currentTotalPaid = updatedMembers.reduce((s, m) => s + (m.paid_amount || 0), 0);
-
     if (currentTotalPaid === 0 && updatedMembers.length > 0) {
       const hostMember =
         updatedMembers.find(
@@ -134,7 +150,6 @@ function ActiveSessionContent({
       setShowPayerSheet(true);
       return;
     }
-
     utils.haptic('heavy');
     const transactions = mathEngine.generateTransactions(
       updatedMembers,
@@ -195,7 +210,6 @@ function ActiveSessionContent({
         variant="danger"
       />
 
-      {/* 2-TAB SEGMENTED WORKBENCH HEADER (Portaled directly into unified glass <header>) */}
       {(() => {
         const tabSwitcher = (
           <div className="px-4 pb-2.5 pt-0.5">
@@ -217,7 +231,6 @@ function ActiveSessionContent({
                 <Receipt size={15} />
                 <span>Receipt &amp; split</span>
               </button>
-
               <button
                 type="button"
                 onClick={() => handleSwitchTab('settle')}
@@ -238,11 +251,9 @@ function ActiveSessionContent({
             </div>
           </div>
         );
-
         return headerSlotEl ? createPortal(tabSwitcher, headerSlotEl) : tabSwitcher;
       })()}
 
-      {/* TAB BODY */}
       <AnimatePresence mode="wait" initial={false}>
         {activeTab === 'workbench' ? (
           <motion.div
@@ -267,7 +278,6 @@ function ActiveSessionContent({
             transition={{ duration: 0.15 }}
             className="flex flex-col flex-1 pt-4 relative z-10"
           >
-            {/* "WHO PAID THE RESTAURANT BILL?" CARD WITH 1-TAP PAYER CHIPS */}
             {sessionStatus !== 'locked' && (
               <div className="mx-4 mb-4 surface-card rounded-2xl p-4 flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
@@ -281,12 +291,10 @@ function ActiveSessionContent({
                     {utils.formatMoney(grandTotal)}
                   </span>
                 </div>
-
                 <p className="text-xs text-muted leading-relaxed -mt-1">
                   Select who settled the cashier bill so everyone else&apos;s transfers route to
                   them.
                 </p>
-
                 <div className="flex flex-wrap items-center gap-2">
                   {members.map((m) => {
                     const isSolePayer =
@@ -297,7 +305,7 @@ function ActiveSessionContent({
                       <button
                         key={m.id}
                         type="button"
-                        disabled={!isHost}
+                        disabled={!effectiveIsHost}
                         onClick={() => assignSinglePayer(m.id)}
                         className={`h-9 px-3 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors active:scale-95 ${
                           isSolePayer
@@ -310,7 +318,6 @@ function ActiveSessionContent({
                       </button>
                     );
                   })}
-
                   <button
                     type="button"
                     onClick={() => {
@@ -333,7 +340,6 @@ function ActiveSessionContent({
                 </div>
               </div>
             )}
-
             <DebtMatrix
               calculationResult={liveCalculation}
               receiptTitle={receiptTitle}
@@ -343,7 +349,7 @@ function ActiveSessionContent({
               }}
               sessionStatus={sessionStatus}
               ledger={ledger}
-              isHost={isHost}
+              isHost={effectiveIsHost}
               currentUserId={currentUserId}
               members={members}
               handleLockSession={handleLockSession}
@@ -357,7 +363,6 @@ function ActiveSessionContent({
         )}
       </AnimatePresence>
 
-      {/* MULTI-PAYER CASHIER DRAWER */}
       <BottomSheet
         isOpen={showPayerSheet}
         onClose={() => setShowPayerSheet(false)}
@@ -365,7 +370,7 @@ function ActiveSessionContent({
       >
         <div className="flex flex-col gap-4 pb-4">
           <Payments
-            isHost={isHost}
+            isHost={effectiveIsHost}
             members={members}
             grandTotal={grandTotal}
             handleUpdatePayment={handleUpdatePayment}
@@ -387,7 +392,11 @@ function ActiveSessionContent({
 export default function ActiveSession(props: Props) {
   return (
     <SessionProvider sessionId={props.sessionId} isHost={props.isHost}>
-      <ActiveSessionContent initialName={props.initialName} onExit={props.onExit} />
+      <ActiveSessionContent
+        sessionId={props.sessionId}
+        initialName={props.initialName}
+        onExit={props.onExit}
+      />
     </SessionProvider>
   );
 }

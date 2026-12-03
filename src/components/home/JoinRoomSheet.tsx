@@ -26,7 +26,7 @@ export default function JoinRoomSheet({
     const cleanId = joinId.trim().toLowerCase();
     const cleanPin = joinPin.trim();
     if (!cleanId || !cleanPin) {
-      showToast('Enter the room or trip ID and 4-digit PIN.', 'error');
+      showToast('Enter the room or group ID and 4-digit PIN.', 'error');
       return;
     }
     utils.haptic('medium');
@@ -41,7 +41,7 @@ export default function JoinRoomSheet({
   };
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title="Join a live table or trip">
+    <BottomSheet isOpen={isOpen} onClose={onClose} title="Join a bill, hangout, or vacation">
       <div className="flex flex-col gap-5 pb-4">
         <button
           type="button"
@@ -64,7 +64,7 @@ export default function JoinRoomSheet({
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <div className="grid grid-cols-12 gap-2.5">
             <div className="col-span-7 flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-muted">Room or Trip ID</label>
+              <label className="text-xs font-semibold text-muted">Room or Group ID</label>
               <input
                 type="text"
                 value={joinId}
@@ -93,7 +93,6 @@ export default function JoinRoomSheet({
               </div>
             </div>
           </div>
-
           <button
             type="submit"
             className="w-full h-11 mt-1 bg-surface hover:bg-subtle text-main border border-border rounded-xl font-semibold text-sm flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"

@@ -11,9 +11,9 @@ import {
   Store,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { swrCache } from '../../lib/swrCache';
+import { settleBilateralLedger } from '../../lib/ledgerActions';
 import { showToast, utils } from '../../lib/utils';
-import type { FriendDossierStats, GlobalLedgerRow, NettedBalanceRow } from '../../lib/types';
+import type { FriendDossierStats } from '../../lib/types';
 import BottomSheet from '../ui/BottomSheet';
 import ConfirmSheet from '../ui/ConfirmSheet';
 import BrandLoader from '../ui/BrandLoader';
@@ -27,6 +27,11 @@ interface FriendDossierRpcPayload {
   recent_sessions?: { id: string; title: string; created_at: string }[];
   gross_owed_to_me?: number | string;
   gross_i_owe?: number | string;
+}
+
+interface BilateralSummary {
+  direction: 'owed_to_me' | 'i_owe';
+  netAmount: number;
 }
 
 interface Props {
@@ -45,7 +50,7 @@ export default function FriendDossierSheet({
   onQuickSplitWithFriend,
 }: Props) {
   const [dossierStats, setDossierStats] = useState<FriendDossierStats | null>(null);
-  const [dossierBalance, setDossierBalance] = useState<NettedBalanceRow | null>(null);
+  const [dossierBalance, setDossierBalance] = useState<BilateralSummary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [confirmSettle, setConfirmSettle] = useState(false);
@@ -61,51 +66,30 @@ export default function FriendDossierSheet({
         const { data } = await supabase.rpc('get_friend_dossier', {
           p_friend_id: friend.id,
         });
-
         if (!active) return;
-
         const payload = (data || {}) as FriendDossierRpcPayload;
         setDossierStats({
           sharedSessionCount: Number(payload.shared_session_count || 0),
           favoriteVenue: payload.favorite_venue || null,
           recentSessions: Array.isArray(payload.recent_sessions) ? payload.recent_sessions : [],
         });
+
         const owedToMeAmt = Number(payload.gross_owed_to_me || 0);
         const iOweAmt = Number(payload.gross_i_owe || 0);
-        const selfName = user.user_metadata?.full_name || 'Me';
-        const owedRows: GlobalLedgerRow[] =
-          owedToMeAmt > 0
-            ? [
-                {
-                  creditor_id: user.id,
-                  creditor_name: selfName,
-                  debtor_id: friend.id,
-                  debtor_name: friend.name,
-                  total_owed: owedToMeAmt,
-                },
-              ]
-            : [];
-        const oweRows: GlobalLedgerRow[] =
-          iOweAmt > 0
-            ? [
-                {
-                  creditor_id: friend.id,
-                  creditor_name: friend.name,
-                  debtor_id: user.id,
-                  debtor_name: selfName,
-                  total_owed: iOweAmt,
-                },
-              ]
-            : [];
-
-        const netted = utils.netBilateralBalances(owedRows, oweRows);
-        setDossierBalance(netted.netOwedToMe[0] || netted.netIOwe[0] || null);
+        const net = utils.round2(owedToMeAmt - iOweAmt);
+        if (Math.abs(net) > 0.01) {
+          setDossierBalance({
+            direction: net > 0 ? 'owed_to_me' : 'i_owe',
+            netAmount: Math.abs(net),
+          });
+        } else {
+          setDossierBalance(null);
+        }
       } finally {
         if (active) setIsLoading(false);
       }
     };
-
-    loadDossier();
+    void loadDossier();
     return () => {
       active = false;
     };
@@ -113,26 +97,19 @@ export default function FriendDossierSheet({
 
   const handleSettleBalance = async () => {
     if (!user || !friend || !dossierBalance) return;
-    await Promise.all([
-      supabase
-        .from('ledger')
-        .update({ settled: true })
-        .eq('settled', false)
-        .eq('creditor_id', user.id)
-        .eq('debtor_id', friend.id),
-      supabase
-        .from('ledger')
-        .update({ settled: true })
-        .eq('settled', false)
-        .eq('debtor_id', user.id)
-        .eq('creditor_id', friend.id),
-    ]);
-    swrCache.invalidate('ledger_');
-    swrCache.invalidate('home_');
-    setDossierBalance(null);
-    setConfirmSettle(false);
-    triggerSuccessPulse('Settled up');
-    showToast(`Settled up with ${friend.name}.`, 'success');
+    try {
+      await settleBilateralLedger({
+        currentUserId: user.id,
+        counterpartyId: friend.id,
+        counterpartyName: friend.name,
+      });
+      setDossierBalance(null);
+      setConfirmSettle(false);
+      triggerSuccessPulse('Settled up');
+      showToast(`Settled up with ${friend.name}.`, 'success');
+    } catch {
+      showToast('Failed to settle balance.', 'error');
+    }
   };
 
   return (
@@ -140,7 +117,7 @@ export default function FriendDossierSheet({
       <ConfirmSheet
         isOpen={confirmSettle}
         onClose={() => setConfirmSettle(false)}
-        onConfirm={handleSettleBalance}
+        onConfirm={() => void handleSettleBalance()}
         title="Settle net balance?"
         description={
           dossierBalance && friend
@@ -150,7 +127,6 @@ export default function FriendDossierSheet({
         confirmLabel="Mark settled"
         variant="success"
       />
-
       <BottomSheet
         isOpen={Boolean(friend)}
         onClose={onClose}
@@ -177,6 +153,7 @@ export default function FriendDossierSheet({
                 )}
               </div>
             </div>
+
             {onQuickSplitWithFriend && (
               <button
                 type="button"
@@ -315,7 +292,7 @@ export default function FriendDossierSheet({
 
                 {dossierStats && dossierStats.recentSessions.length > 0 && (
                   <div className="flex flex-col gap-2">
-                    <span className="text-xs font-semibold text-muted">Recent outings</span>
+                    <span className="text-xs font-semibold text-muted">Recent shared bills</span>
                     <div className="bg-page border border-border rounded-2xl divide-y divide-border overflow-hidden">
                       {dossierStats.recentSessions.map((s) => (
                         <div

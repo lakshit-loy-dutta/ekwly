@@ -62,7 +62,7 @@ const config: RepomixConfig = {
     'astro.config.*',
     'capacitor.config.*',
     'repomix.config.ts',
-    '.eslint.cjs',
+    'eslint.config.mjs',
     '.prettierrc',
     '.editorconfig',
     '.nvmrc',

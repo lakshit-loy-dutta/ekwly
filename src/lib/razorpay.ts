@@ -1,8 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './supabase';
-import { showToast, utils } from './utils';
-import { swrCache } from './swrCache';
+import { invalidateCache } from './cacheKeys';
 import { invalidateUserEntitlement } from './entitlements';
+import { showToast, utils } from './utils';
 
 export type EkwlyPlanId = 'trip_pass_7d' | 'pro_monthly' | 'pro_yearly';
 
@@ -24,7 +24,7 @@ export const EKWLY_PLANS: EkwlyPlanSpec[] = [
     priceInr: 49,
     amountPaise: 4900,
     periodLabel: 'for 7 days (One-Time)',
-    description: 'Unlimited AI Magic Scans & Pro Insights for your entire group vacation.',
+    description: 'Unlimited AI Magic Scans & full Pro Insights for your entire group vacation.',
   },
   {
     id: 'pro_monthly',
@@ -33,7 +33,8 @@ export const EKWLY_PLANS: EkwlyPlanSpec[] = [
     priceInr: 99,
     amountPaise: 9900,
     periodLabel: '/ month',
-    description: 'Unlimited AI Magic Scans, Category Spend Audit, Top Venues & CSV Exports.',
+    description:
+      'Unlimited AI Scans, Discounts Saved, Tax & Venue Surcharge Audits, plus PDF/CSV Statements.',
   },
   {
     id: 'pro_yearly',
@@ -42,7 +43,8 @@ export const EKWLY_PLANS: EkwlyPlanSpec[] = [
     priceInr: 799,
     amountPaise: 79900,
     periodLabel: '/ year (₹66/mo)',
-    description: 'Full year of unlimited AI Magic Scans, Pro Analytics & priority support.',
+    description:
+      'Full year of unlimited AI Magic Scans, Pro Spend Intelligence & priority support.',
   },
 ];
 
@@ -82,6 +84,12 @@ function loadRazorpayScript(): Promise<boolean> {
   return checkoutScriptPromise;
 }
 
+export function isStoreBillingGated(): boolean {
+  const isStoreBuild =
+    typeof __IS_NATIVE_STORE_BUILD__ !== 'undefined' && Boolean(__IS_NATIVE_STORE_BUILD__);
+  return Capacitor.isNativePlatform() && isStoreBuild;
+}
+
 export async function launchProCheckout(params: {
   planId: EkwlyPlanId;
   userId?: string | null;
@@ -91,10 +99,12 @@ export async function launchProCheckout(params: {
 }) {
   const plan = EKWLY_PLANS.find((p) => p.id === params.planId) || EKWLY_PLANS[1];
 
-  // Store Policy Guard (Stage 4 will integrate native Play Billing / StoreKit 2)
-  if (Capacitor.isNativePlatform()) {
+  // Store Policy Guard (AUD-09):
+  // - Web PWA & Direct Android APKs allow instant Razorpay UPI checkout.
+  // - Play Store AAB / App Store IPA builds (VITE_NATIVE_STORE_BUILD=true) gate native checkout until Play Billing / StoreKit 2 is enabled.
+  if (isStoreBillingGated()) {
     showToast(
-      'In-app Pro upgrades are coming soon on mobile. Pro unlocked on web syncs automatically.',
+      'In-app Pro upgrades are coming soon on the store build. Pro unlocked on web syncs automatically.',
       'default'
     );
     return;
@@ -153,8 +163,9 @@ export async function launchProCheckout(params: {
     },
     handler: () => {
       utils.haptic('heavy');
-      swrCache.invalidate('analytics_');
-      swrCache.invalidate('profile_');
+      invalidateCache.insights();
+      invalidateCache.profile();
+      invalidateCache.home();
       invalidateUserEntitlement(params.userId);
       showToast(`${plan.name} payment received! Activating Pro status...`, 'success');
       if (params.onSuccess) params.onSuccess();

@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Calendar, Check, ChevronDown, ChevronUp, Compass, Loader2, Users, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { getGroupMeta } from '../../lib/groupMeta';
+import { generatePin, generateTripId, storage } from '../../lib/storage';
+import { fetchSavedSquads } from '../../lib/squads';
 import { showToast, utils } from '../../lib/utils';
 import type { DatabaseSession, SavedSquad, TripGroupingMode } from '../../lib/types';
 import BottomSheet from '../ui/BottomSheet';
@@ -50,18 +53,14 @@ export default function CreateTripSheet({
     if (!isOpen) return;
     setGroupingMode(defaultMode);
     setShowLinkBills(false);
-    setSavedSquads(utils.getSavedSquads(userId));
-  }, [isOpen, defaultMode, userId]);
+  }, [isOpen, defaultMode]);
 
   useEffect(() => {
     if (!isOpen || !userId) return;
     let active = true;
     const loadData = async () => {
-      const [connsRes, sessionsRes] = await Promise.all([
-        supabase
-          .from('connections')
-          .select('user_id, friend_id')
-          .or(`user_id.eq.${userId},friend_id.eq.${userId}`),
+      const [graphRes, sessionsRes, squads] = await Promise.all([
+        supabase.rpc('get_social_graph'),
         supabase
           .from('sessions')
           .select('id, name, venue_name, host_id, status, created_at, trip_id')
@@ -69,20 +68,15 @@ export default function CreateTripSheet({
           .is('trip_id', null)
           .order('created_at', { ascending: false })
           .limit(12),
+        fetchSavedSquads(userId, false),
       ]);
       if (!active) return;
       setUnlinkedSessions((sessionsRes.data || []) as DatabaseSession[]);
-
-      const conns = connsRes.data || [];
-      if (conns.length > 0) {
-        const ids = conns.map((c) => (c.user_id === userId ? c.friend_id : c.user_id));
-        const { data: profiles } = await supabase.rpc('get_related_profiles', { p_user_ids: ids });
-        if (active && profiles) {
-          setFriends(profiles as QuickFriend[]);
-        }
-      }
+      setSavedSquads(squads);
+      const graph = (graphRes.data || {}) as { friends?: QuickFriend[] };
+      setFriends(Array.isArray(graph.friends) ? graph.friends : []);
     };
-    loadData();
+    void loadData();
     return () => {
       active = false;
     };
@@ -117,28 +111,25 @@ export default function CreateTripSheet({
     (s.venue_name || s.name || '').trim() ||
     `${new Date(s.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} bill`;
 
+  const meta = getGroupMeta(groupingMode);
+  const hangoutMeta = getGroupMeta('continuous');
+  const vacationMeta = getGroupMeta('by_day');
+
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      showToast(
-        groupingMode === 'continuous'
-          ? 'Give this hangout a name (e.g. Indiranagar cafe hop).'
-          : 'Give this vacation a name (e.g. Goa getaway).',
-        'error'
-      );
+      showToast(`Give this ${meta.singularLower} a name (${meta.namePlaceholder}).`, 'error');
       return;
     }
-
     setIsCreating(true);
     try {
-      const tripId = 'tr-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
-      const pin = Math.floor(1000 + Math.random() * 9000).toString();
+      const tripId = generateTripId();
+      const pin = generatePin(4);
       const membersPayload = [
         ...selectedFriends.map((f) => ({ name: f.name, user_id: f.id })),
         ...customGuests.map((g) => ({ name: g, user_id: null })),
       ];
-
       const { error } = await supabase.rpc('create_trip_workspace', {
         p_id: tripId,
         p_pin: pin,
@@ -149,7 +140,6 @@ export default function CreateTripSheet({
         p_members: membersPayload,
       });
       if (error) throw error;
-
       if (selectedSessionIds.length > 0) {
         await Promise.all(
           selectedSessionIds.map((sid) =>
@@ -157,12 +147,8 @@ export default function CreateTripSheet({
           )
         );
       }
-
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(`ekwly_trip_pin_${tripId}`, pin);
-        localStorage.setItem(`ekwly_trip_host_${tripId}`, 'true');
-      }
-
+      storage.setTripPin(tripId, pin);
+      storage.setTripHostFlag(tripId);
       utils.haptic('medium');
       setName('');
       setStartDate('');
@@ -181,16 +167,9 @@ export default function CreateTripSheet({
     }
   };
 
-  const isHangout = groupingMode === 'continuous';
-
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      onClose={onClose}
-      title={isHangout ? 'Start a hangout' : 'Plan a vacation'}
-    >
+    <BottomSheet isOpen={isOpen} onClose={onClose} title={meta.createTitle}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-4">
-        {/* Plain-English Mode Cards */}
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -199,20 +178,18 @@ export default function CreateTripSheet({
               setGroupingMode('continuous');
             }}
             className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1.5 transition-colors ${
-              isHangout
+              meta.isHangout
                 ? 'bg-primary/14 border-primary/55 text-main'
                 : 'bg-page/70 border-border text-muted hover:text-main'
             }`}
           >
             <span className="text-xs font-bold flex items-center gap-1.5 text-main">
-              <Compass size={14} className="text-primary" /> Hangout
+              <Compass size={14} className="text-primary" /> {hangoutMeta.singular}
             </span>
             <span className="text-[0.72rem] text-muted leading-snug">
-              One running tab across stops — cafe hops, day plans, or late nights with no midnight
-              split.
+              {hangoutMeta.modeDescription}
             </span>
           </button>
-
           <button
             type="button"
             onClick={() => {
@@ -220,39 +197,33 @@ export default function CreateTripSheet({
               setGroupingMode('by_day');
             }}
             className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1.5 transition-colors ${
-              !isHangout
+              !meta.isHangout
                 ? 'bg-primary/14 border-primary/55 text-main'
                 : 'bg-page/70 border-border text-muted hover:text-main'
             }`}
           >
             <span className="text-xs font-bold flex items-center gap-1.5 text-main">
-              <Calendar size={14} className="text-primary" /> Vacation
+              <Calendar size={14} className="text-primary" /> {vacationMeta.singular}
             </span>
             <span className="text-[0.72rem] text-muted leading-snug">
-              Organized day by day for multi-day getaways, road trips &amp; holidays.
+              {vacationMeta.modeDescription}
             </span>
           </button>
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-semibold text-muted">
-            {isHangout ? 'What are you calling this hangout?' : 'Where are you headed?'}
-          </label>
+          <label className="text-xs font-semibold text-muted">{meta.namePrompt}</label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={
-              isHangout
-                ? 'e.g. Sunday cafe hop, Saturday in Indiranagar'
-                : 'e.g. Goa getaway, Coorg holiday'
-            }
+            placeholder={meta.namePlaceholder}
             className="w-full h-11 bg-page border border-border rounded-xl px-3.5 text-sm font-medium"
             required
           />
         </div>
 
-        {!isHangout && (
+        {!meta.isHangout && (
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold text-muted">Starts (optional)</label>
@@ -275,12 +246,10 @@ export default function CreateTripSheet({
           </div>
         )}
 
-        {/* Who's Coming */}
         <div className="flex flex-col gap-2">
           <span className="text-xs font-semibold text-muted flex items-center gap-1.5">
             <Users size={12} className="text-primary" /> Who&apos;s coming?
           </span>
-
           {savedSquads.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {savedSquads.map((sq) => (
@@ -295,7 +264,6 @@ export default function CreateTripSheet({
               ))}
             </div>
           )}
-
           <div className="flex flex-wrap gap-1.5">
             <span className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-emerald-500/12 text-emerald-500 border border-emerald-500/30 inline-flex items-center gap-1">
               <Check size={12} /> You
@@ -323,7 +291,6 @@ export default function CreateTripSheet({
               );
             })}
           </div>
-
           <div className="flex gap-2">
             <input
               type="text"
@@ -346,7 +313,6 @@ export default function CreateTripSheet({
               Add
             </button>
           </div>
-
           {customGuests.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {customGuests.map((g, idx) => (
@@ -369,7 +335,6 @@ export default function CreateTripSheet({
           )}
         </div>
 
-        {/* Collapsible Link Existing Bills Disclosure */}
         {unlinkedSessions.length > 0 && (
           <div className="border-t border-border/70 pt-2">
             <button
@@ -383,7 +348,6 @@ export default function CreateTripSheet({
               </span>
               {showLinkBills ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
             </button>
-
             {showLinkBills && (
               <div className="mt-2 bg-page border border-border rounded-2xl divide-y divide-border max-h-44 overflow-y-auto">
                 {unlinkedSessions.map((s) => {
@@ -434,7 +398,7 @@ export default function CreateTripSheet({
           className="w-full h-11 mt-1 bg-primary hover:bg-primary-hover text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
         >
           {isCreating && <Loader2 size={15} className="animate-spin" />}
-          {isHangout ? 'Start hangout' : 'Create vacation'}
+          {meta.createButtonLabel}
         </button>
       </form>
     </BottomSheet>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ListOrdered, Receipt, Wallet, Zap } from 'lucide-react';
 import { useTrip } from '../../lib/useTrip';
+import { getGroupMeta } from '../../lib/groupMeta';
 import { utils } from '../../lib/utils';
 import BrandLoader from '../ui/BrandLoader';
 import ConfirmSheet from '../ui/ConfirmSheet';
@@ -70,7 +71,9 @@ export default function TripWorkspace({
   if (!trip) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3">
-        <p className="text-sm font-semibold text-main">Trip not found or access denied.</p>
+        <p className="text-sm font-semibold text-main">
+          Group workspace not found or access denied.
+        </p>
         <button
           type="button"
           onClick={onExit}
@@ -81,6 +84,8 @@ export default function TripWorkspace({
       </div>
     );
   }
+
+  const meta = getGroupMeta(trip.grouping_mode);
 
   const switchTab = (next: 'stops' | 'ledger') => {
     if (next === activeTab) return;
@@ -107,7 +112,7 @@ export default function TripWorkspace({
             />
           )}
           <ListOrdered size={15} />
-          <span>{trip.grouping_mode === 'continuous' ? 'Stops' : 'Timeline'}</span>
+          <span>{meta.tabLabel}</span>
         </button>
         <button
           type="button"
@@ -140,11 +145,10 @@ export default function TripWorkspace({
           if (ok) onExit();
         }}
         title={`Delete "${trip.name}"?`}
-        description={`Removes this ${trip.grouping_mode === 'continuous' ? 'hangout' : 'vacation'} workspace. Individual venue bills stay safely in your bill history.`}
-        confirmLabel={`Delete ${trip.grouping_mode === 'continuous' ? 'hangout' : 'vacation'}`}
+        description={`Removes this ${meta.singularLower} workspace. Individual venue bills stay safely in your bill history.`}
+        confirmLabel={`Delete ${meta.singularLower}`}
         variant="danger"
       />
-
       {headerSlotEl ? createPortal(tabSwitcher, headerSlotEl) : tabSwitcher}
 
       <AnimatePresence mode="wait" initial={false}>
@@ -207,7 +211,6 @@ export default function TripWorkspace({
         )}
       </AnimatePresence>
 
-      {/* Floating Bottom Dock on Stops Tab */}
       {activeTab === 'stops' && (
         <div className="fixed bottom-0 left-0 right-0 z-30 pointer-events-none flex justify-center px-4 pb-4 pb-safe">
           <div className="pointer-events-auto w-full max-w-xl glass-dock rounded-3xl p-3 flex items-center justify-between gap-2 gpu-layer">
@@ -219,7 +222,6 @@ export default function TripWorkspace({
                 <AnimatedNumber value={analytics.totalSpend} />
               </span>
             </div>
-
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
@@ -253,7 +255,6 @@ export default function TripWorkspace({
         currentUserId={currentUserId}
         onSave={actions.addQuickExpense}
       />
-
       <TripCrewSheet
         isOpen={showCrewSheet}
         onClose={() => setShowCrewSheet(false)}

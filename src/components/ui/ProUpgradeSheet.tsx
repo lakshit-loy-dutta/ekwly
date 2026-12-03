@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { Check, FileText, PieChart, ShieldCheck, Store, Tag, Zap } from 'lucide-react';
 import BottomSheet from './BottomSheet';
 import { EKWLY_PLANS, launchProCheckout, type EkwlyPlanId } from '../../lib/razorpay';
 import { utils } from '../../lib/utils';
-import { Check, ShieldCheck, Zap } from 'lucide-react';
 
 interface Props {
   isOpen: boolean;
@@ -11,6 +11,7 @@ interface Props {
   userEmail?: string | null;
   userName?: string | null;
   reasonTitle?: string;
+  defaultPlan?: EkwlyPlanId;
   onActivated?: () => void;
 }
 
@@ -21,10 +22,15 @@ export default function ProUpgradeSheet({
   userEmail,
   userName,
   reasonTitle = 'Upgrade to Ekwly Pro',
+  defaultPlan = 'pro_monthly',
   onActivated,
 }: Props) {
-  const [selectedPlan, setSelectedPlan] = useState<EkwlyPlanId>('pro_monthly');
+  const [selectedPlan, setSelectedPlan] = useState<EkwlyPlanId>(defaultPlan);
   const [isLaunching, setIsLaunching] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) setSelectedPlan(defaultPlan);
+  }, [isOpen, defaultPlan]);
 
   const activeSpec = EKWLY_PLANS.find((p) => p.id === selectedPlan) || EKWLY_PLANS[1];
 
@@ -56,7 +62,7 @@ export default function ProUpgradeSheet({
           </div>
           <div className="flex flex-col">
             <span className="text-xs font-semibold text-main">
-              Unlimited AI scans &amp; dining analytics
+              Unlimited AI scans &amp; Pro spend intelligence
             </span>
             <span className="text-xs text-muted leading-relaxed">
               Instant activation via UPI, cards, or net banking.
@@ -102,7 +108,6 @@ export default function ProUpgradeSheet({
                     </span>
                   </div>
                 </div>
-
                 <div className="flex flex-col items-end shrink-0">
                   <span className="text-lg font-extrabold text-main tabular-nums">
                     ₹{plan.priceInr}
@@ -114,19 +119,23 @@ export default function ProUpgradeSheet({
           })}
         </div>
 
-        {/* PRO BENEFITS CHECKLIST */}
-        <div className="bg-page border border-border rounded-2xl p-3.5 grid grid-cols-2 gap-2 text-xs font-semibold text-main">
+        {/* PRO BENEFITS CHECKLIST (Synced to Stage 7E Insights Suite) */}
+        <div className="bg-page border border-border rounded-2xl p-3.5 grid grid-cols-2 gap-2.5 text-xs font-semibold text-main">
           <div className="flex items-center gap-1.5">
             <Zap size={14} className="text-primary shrink-0" /> Unlimited AI Bill Scans
           </div>
           <div className="flex items-center gap-1.5">
-            <Zap size={14} className="text-emerald-500 shrink-0" /> Food vs Liquor Tax Audit
+            <Tag size={14} className="text-emerald-500 shrink-0" /> Discounts &amp; Coupons Saved
           </div>
           <div className="flex items-center gap-1.5">
-            <Zap size={14} className="text-amber-500 shrink-0" /> Top Venues &amp; Debtors
+            <Store size={14} className="text-amber-500 shrink-0" /> Venue Surcharge %
           </div>
           <div className="flex items-center gap-1.5">
-            <Zap size={14} className="text-primary shrink-0" /> 1-Tap CSV Expense Export
+            <PieChart size={14} className="text-primary shrink-0" /> Personal Tax &amp; S.C. Audit
+          </div>
+          <div className="flex items-center gap-1.5 col-span-2">
+            <FileText size={14} className="text-emerald-500 shrink-0" /> PDF &amp; CSV Personal
+            Spend Statements + Spending Rhythm
           </div>
         </div>
 

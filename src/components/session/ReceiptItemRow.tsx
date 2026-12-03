@@ -1,9 +1,10 @@
+import { memo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Edit2, Minus, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { useSessionContext } from '../../lib/SessionContext';
-import { mathEngine } from '../../lib/mathEngine';
+import type { ItemBreakdownResult } from '../../lib/mathEngine';
 import { utils } from '../../lib/utils';
-import type { BillItem } from '../../lib/types';
+import type { BillItem, TaxPreset } from '../../lib/types';
+import type { DBMember } from '../../lib/useSession';
 
 const FRACTION_PILLS = [
   { label: 'Clear', value: '' },
@@ -16,70 +17,64 @@ const FRACTION_PILLS = [
 interface Props {
   item: BillItem;
   index: number;
-  preTaxMultiplier: number;
+  isHost: boolean;
+  members: DBMember[];
+  taxPresets: TaxPreset[];
+  isScApplicable: boolean;
+  serviceChargeRate: number;
   hasActivePreTaxBillDiscount: boolean;
+  breakdown: ItemBreakdownResult;
+  itemClaims: Record<string, string>;
   isCustomOpen: boolean;
-  onToggleCustom: () => void;
+  onToggleCustom: (itemId: string) => void;
   onEdit: (item: BillItem) => void;
+  onUpdateItem: (item: BillItem) => void;
+  onRemoveItem: (itemId: string) => void;
+  onToggleMember: (itemId: string, memberId: string) => void;
+  onToggleAll: (itemId: string) => void;
+  onUpdateClaim: (memberId: string, itemId: string, value: string) => void;
 }
 
-export default function ReceiptItemRow({
+function shallowEqualRecord(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+function ReceiptItemRowInner({
   item,
   index,
-  preTaxMultiplier,
+  isHost,
+  members,
+  taxPresets,
+  isScApplicable,
+  serviceChargeRate,
   hasActivePreTaxBillDiscount,
+  breakdown,
+  itemClaims,
   isCustomOpen,
   onToggleCustom,
   onEdit,
+  onUpdateItem,
+  onRemoveItem,
+  onToggleMember,
+  onToggleAll,
+  onUpdateClaim,
 }: Props) {
-  const { isHost, members, taxPresets, sessionRules, formattedClaims, actions } =
-    useSessionContext();
-
-  const breakdown = mathEngine.calculateItemBreakdown(item, {
-    taxPresets,
-    isScApplicable: sessionRules.isScApplicable,
-    serviceChargeRate: sessionRules.serviceChargeRate,
-    scTaxPresetId: sessionRules.scTaxPresetId,
-    preTaxMultiplier,
-  });
-
   let claimedQty = 0;
   members.forEach((m) => {
-    claimedQty += utils.parseQty(formattedClaims[m.id]?.[item.id]);
+    claimedQty += utils.parseQty(itemClaims[m.id]);
   });
   const remainingQty = utils.round2(item.qty - claimedQty);
   const isFullyClaimed = Math.abs(remainingQty) < 0.01;
   const isOverClaimed = remainingQty < -0.01;
   const hasItemDisc = breakdown.itemDiscountAmount > 0;
-
-  const handleToggleMember = (targetMemberId: string) => {
-    utils.haptic('light');
-    const currentlyClaimedIds = members
-      .filter((m) => utils.parseQty(formattedClaims[m.id]?.[item.id]) > 0)
-      .map((m) => m.id);
-    const isAlreadyClaimed = currentlyClaimedIds.includes(targetMemberId);
-    const nextClaimedIds = isAlreadyClaimed
-      ? currentlyClaimedIds.filter((id) => id !== targetMemberId)
-      : [...currentlyClaimedIds, targetMemberId];
-    const newFraction =
-      nextClaimedIds.length > 0 ? utils.getFractionString(item.qty, nextClaimedIds.length) : '';
-    const updates = members.map((m) => ({
-      memberId: m.id,
-      itemId: item.id,
-      value: nextClaimedIds.includes(m.id) ? newFraction : '',
-    }));
-    actions.batchUpdateClaimsInDB(updates);
-  };
-
-  const handleToggleAll = () => {
-    utils.haptic('medium');
-    if (members.length === 0) return;
-    const allClaimed = members.every((m) => utils.parseQty(formattedClaims[m.id]?.[item.id]) > 0);
-    const evenShare = allClaimed ? '' : utils.getFractionString(item.qty, members.length);
-    actions.batchUpdateClaimsInDB(
-      members.map((m) => ({ memberId: m.id, itemId: item.id, value: evenShare }))
-    );
-  };
+  const allClaimed =
+    members.length > 0 && members.every((m) => utils.parseQty(itemClaims[m.id]) > 0);
 
   return (
     <motion.div
@@ -124,7 +119,6 @@ export default function ReceiptItemRow({
                   : `${remainingQty} left`}
             </span>
           </div>
-
           {/* Sub-Line: Unit Price + Compact Tax & SC Controls */}
           <div className="flex items-center gap-1.5 mt-1 flex-wrap pl-5">
             <span className="text-[0.72rem] font-mono text-muted tabular-nums">
@@ -137,7 +131,7 @@ export default function ReceiptItemRow({
                 aria-label={`Tax bracket for ${item.name}`}
                 onChange={(e) => {
                   const nextPreset = taxPresets.find((t) => t.id === e.target.value);
-                  actions.updateItemInDB({
+                  onUpdateItem({
                     ...item,
                     taxPresetId: e.target.value,
                     taxRate: nextPreset ? nextPreset.rate / 100 : 0,
@@ -156,11 +150,11 @@ export default function ReceiptItemRow({
                 {breakdown.preset ? `${breakdown.preset.name} (${breakdown.preset.rate}%)` : 'Tax'}
               </span>
             )}
-            {sessionRules.isScApplicable && sessionRules.serviceChargeRate > 0 && (
+            {isScApplicable && serviceChargeRate > 0 && (
               <button
                 type="button"
                 disabled={!isHost}
-                onClick={() => actions.updateItemInDB({ ...item, applySC: !item.applySC })}
+                onClick={() => onUpdateItem({ ...item, applySC: !item.applySC })}
                 className={`px-1.5 py-0.5 rounded text-[0.65rem] font-semibold border transition-colors ${
                   item.applySC
                     ? 'bg-primary/10 border-primary/30 text-primary'
@@ -175,7 +169,7 @@ export default function ReceiptItemRow({
                 type="button"
                 disabled={!isHost}
                 onClick={() =>
-                  actions.updateItemInDB({
+                  onUpdateItem({
                     ...item,
                     applyDiscount: item.applyDiscount === false,
                   })
@@ -191,7 +185,6 @@ export default function ReceiptItemRow({
             )}
           </div>
         </div>
-
         <div className="flex items-center gap-1 shrink-0">
           <span className="font-mono font-bold text-main tabular-nums text-[0.94rem]">
             {utils.formatMoney(breakdown.finalTotal)}
@@ -208,7 +201,7 @@ export default function ReceiptItemRow({
               </button>
               <button
                 type="button"
-                onClick={() => actions.removeItemFromDB(item.id)}
+                onClick={() => onRemoveItem(item.id)}
                 className="p-1.5 text-muted hover:text-danger rounded-lg hover:bg-danger/10"
                 aria-label={`Delete ${item.name}`}
               >
@@ -219,16 +212,19 @@ export default function ReceiptItemRow({
         </div>
       </div>
 
-      {/* 1-Tap Member Split Chips */}
+      {/* 1-Tap Atomic Member Split Chips */}
       {members.length > 0 && (
         <div className="flex items-center justify-between gap-2 pl-5">
           <div className="flex items-center gap-1.5 flex-wrap flex-1">
             <motion.button
               type="button"
               whileTap={{ scale: 0.93 }}
-              onClick={handleToggleAll}
+              onClick={() => {
+                utils.haptic('medium');
+                onToggleAll(item.id);
+              }}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
-                members.every((m) => utils.parseQty(formattedClaims[m.id]?.[item.id]) > 0)
+                allClaimed
                   ? 'bg-primary text-white border-primary'
                   : 'bg-page text-muted border-border hover:text-main'
               }`}
@@ -236,14 +232,17 @@ export default function ReceiptItemRow({
               All
             </motion.button>
             {members.map((m) => {
-              const rawClaim = formattedClaims[m.id]?.[item.id] || '';
+              const rawClaim = itemClaims[m.id] || '';
               const isClaimed = utils.parseQty(rawClaim) > 0;
               return (
                 <motion.button
                   key={m.id}
                   type="button"
                   whileTap={{ scale: 0.93 }}
-                  onClick={() => handleToggleMember(m.id)}
+                  onClick={() => {
+                    utils.haptic('light');
+                    onToggleMember(item.id, m.id);
+                  }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1 ${
                     isClaimed
                       ? 'bg-primary/15 text-primary border-primary/40 font-semibold'
@@ -262,7 +261,7 @@ export default function ReceiptItemRow({
           </div>
           <button
             type="button"
-            onClick={onToggleCustom}
+            onClick={() => onToggleCustom(item.id)}
             className={`p-1.5 rounded-lg border text-xs shrink-0 transition-colors ${
               isCustomOpen
                 ? 'bg-primary text-white border-primary'
@@ -290,7 +289,7 @@ export default function ReceiptItemRow({
               Custom shares (fractions like 1/3 or quantities)
             </span>
             {members.map((m) => {
-              const currentStr = formattedClaims[m.id]?.[item.id] || '';
+              const currentStr = itemClaims[m.id] || '';
               return (
                 <div
                   key={m.id}
@@ -302,7 +301,7 @@ export default function ReceiptItemRow({
                       <button
                         key={pill.label}
                         type="button"
-                        onClick={() => actions.updateClaimInDB(m.id, item.id, pill.value)}
+                        onClick={() => onUpdateClaim(m.id, item.id, pill.value)}
                         className={`px-2 py-1 text-[0.68rem] font-semibold rounded border transition-colors ${
                           currentStr === pill.value
                             ? 'bg-primary text-white border-primary'
@@ -318,7 +317,7 @@ export default function ReceiptItemRow({
                         aria-label={`Decrease share for ${m.name}`}
                         onClick={() => {
                           const next = Math.max(0, utils.round2(utils.parseQty(currentStr) - 1));
-                          actions.updateClaimInDB(m.id, item.id, next === 0 ? '' : next.toString());
+                          onUpdateClaim(m.id, item.id, next === 0 ? '' : next.toString());
                         }}
                         className="w-7 h-7 rounded bg-surface border border-border flex items-center justify-center text-muted"
                       >
@@ -327,7 +326,7 @@ export default function ReceiptItemRow({
                       <input
                         type="text"
                         value={currentStr}
-                        onChange={(e) => actions.updateClaimInDB(m.id, item.id, e.target.value)}
+                        onChange={(e) => onUpdateClaim(m.id, item.id, e.target.value)}
                         placeholder="0"
                         className="w-14 h-7 px-1 text-center text-xs font-bold tabular-nums bg-surface border border-border rounded"
                       />
@@ -336,7 +335,7 @@ export default function ReceiptItemRow({
                         aria-label={`Increase share for ${m.name}`}
                         onClick={() => {
                           const next = utils.round2(utils.parseQty(currentStr) + 1);
-                          actions.updateClaimInDB(m.id, item.id, next.toString());
+                          onUpdateClaim(m.id, item.id, next.toString());
                         }}
                         className="w-7 h-7 rounded bg-surface border border-border flex items-center justify-center text-muted"
                       >
@@ -353,3 +352,23 @@ export default function ReceiptItemRow({
     </motion.div>
   );
 }
+
+const ReceiptItemRow = memo(ReceiptItemRowInner, (prev, next) => {
+  return (
+    prev.item === next.item &&
+    prev.index === next.index &&
+    prev.isHost === next.isHost &&
+    prev.members === next.members &&
+    prev.taxPresets === next.taxPresets &&
+    prev.isScApplicable === next.isScApplicable &&
+    prev.serviceChargeRate === next.serviceChargeRate &&
+    prev.hasActivePreTaxBillDiscount === next.hasActivePreTaxBillDiscount &&
+    prev.isCustomOpen === next.isCustomOpen &&
+    prev.breakdown.finalTotal === next.breakdown.finalTotal &&
+    prev.breakdown.itemDiscountAmount === next.breakdown.itemDiscountAmount &&
+    prev.breakdown.preset?.id === next.breakdown.preset?.id &&
+    shallowEqualRecord(prev.itemClaims, next.itemClaims)
+  );
+});
+
+export default ReceiptItemRow;

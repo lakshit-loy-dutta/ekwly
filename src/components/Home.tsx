@@ -14,6 +14,9 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
+import { cacheKeys, invalidateCache } from '../lib/cacheKeys';
+import { storage } from '../lib/storage';
+import { fetchSavedSquads } from '../lib/squads';
 import { useUserEntitlement } from '../lib/entitlements';
 import { showToast, utils } from '../lib/utils';
 import type {
@@ -67,7 +70,7 @@ export default function Home({
   onRequireSignIn,
   user,
 }: Props) {
-  const cacheKey = `home_v2_${user?.id || 'guest'}`;
+  const cacheKey = cacheKeys.home(user?.id);
   const cached = swrCache.get<CachedHomeData>(cacheKey);
   const entitlement = useUserEntitlement(user && !user.is_anonymous ? user.id : null);
 
@@ -87,19 +90,12 @@ export default function Home({
     cached?.recentActivity || []
   );
   const [isLoading, setIsLoading] = useState(!cached);
-  const [savedSquads, setSavedSquads] = useState<SavedSquad[]>(() =>
-    utils.getSavedSquads(user?.id)
+  const [savedSquads, setSavedSquads] = useState<SavedSquad[]>(
+    () => swrCache.get<SavedSquad[]>(cacheKeys.squads(user?.id)) || storage.getLocalSquads(user?.id)
   );
-
-  const tripStorageKey = `ekwly_trips_${user?.id || 'guest'}`;
-  const [legacyTripFolders, setLegacyTripFolders] = useState<LocalTripFolder[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      return JSON.parse(localStorage.getItem(tripStorageKey) || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [legacyTripFolders, setLegacyTripFolders] = useState<LocalTripFolder[]>(() =>
+    storage.getLegacyTrips<LocalTripFolder>(user?.id)
+  );
 
   const [workspaceMode, setWorkspaceMode] = useState<'bills' | 'hangouts' | 'vacations'>('bills');
   const [sessionSearch, setSessionSearch] = useState('');
@@ -108,39 +104,46 @@ export default function Home({
   const [sessionToDelete, setSessionToDelete] = useState<DatabaseSession | null>(null);
 
   useEffect(() => {
-    setSavedSquads(utils.getSavedSquads(user?.id));
-    if (typeof window === 'undefined') return;
-    try {
-      setLegacyTripFolders(JSON.parse(localStorage.getItem(tripStorageKey) || '[]'));
-    } catch {
-      setLegacyTripFolders([]);
-    }
-  }, [user?.id, tripStorageKey]);
+    let active = true;
+    setLegacyTripFolders(storage.getLegacyTrips<LocalTripFolder>(user?.id));
+    fetchSavedSquads(user?.id, Boolean(user?.is_anonymous)).then((list) => {
+      if (active) setSavedSquads(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.is_anonymous]);
 
   useEffect(() => {
+    let active = true;
     const fetchDashboardData = async () => {
       if (!user || user.is_anonymous) {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
         return;
       }
-      const [sessionRes, tripsRes, creditorRes, debtorRes, socialRes] = await Promise.all([
+
+      const [sessionRes, tripsRes, ledgerRes, socialRes] = await Promise.all([
         supabase
           .from('sessions')
           .select('id, name, venue_name, host_id, status, created_at, trip_id, session_kind')
           .order('created_at', { ascending: false })
           .limit(30),
         supabase.from('trips').select('*').order('created_at', { ascending: false }).limit(25),
-        supabase.from('global_ledger').select('*').eq('creditor_id', user.id),
-        supabase.from('global_ledger').select('*').eq('debtor_id', user.id),
+        supabase
+          .from('global_ledger')
+          .select('*')
+          .or(`creditor_id.eq.${user.id},debtor_id.eq.${user.id}`),
         supabase.rpc('get_social_graph'),
       ]);
 
+      if (!active) return;
+
       const nextSessions = (sessionRes.data || []) as DatabaseSession[];
       const nextTrips = (tripsRes.data || []) as DatabaseTrip[];
-      const netted = utils.netBilateralBalances(
-        (creditorRes.data || []) as GlobalLedgerRow[],
-        (debtorRes.data || []) as GlobalLedgerRow[]
-      );
+      const allLedgerRows = (ledgerRes.data || []) as GlobalLedgerRow[];
+      const creditorRows = allLedgerRows.filter((r) => r.creditor_id === user.id);
+      const debtorRows = allLedgerRows.filter((r) => r.debtor_id === user.id);
+      const netted = utils.netBilateralBalances(creditorRows, debtorRows);
 
       const socialPayload = (socialRes.data || {}) as {
         incoming_requests?: unknown[];
@@ -173,16 +176,16 @@ export default function Home({
       });
       setIsLoading(false);
     };
-    fetchDashboardData();
+    void fetchDashboardData();
+    return () => {
+      active = false;
+    };
   }, [user, cacheKey, onPendingCountChange]);
 
   const removeLegacyFolder = (legacyId: string) => {
     const next = legacyTripFolders.filter((f) => f.id !== legacyId);
     setLegacyTripFolders(next);
-    if (typeof window !== 'undefined') {
-      if (next.length === 0) localStorage.removeItem(tripStorageKey);
-      else localStorage.setItem(tripStorageKey, JSON.stringify(next));
-    }
+    storage.setLegacyTrips(user?.id, next);
   };
 
   const confirmDeleteSession = async () => {
@@ -200,8 +203,7 @@ export default function Home({
       recentActivity,
     });
     await supabase.from('sessions').delete().eq('id', delId);
-    swrCache.invalidate('ledger_');
-    swrCache.invalidate('analytics_');
+    invalidateCache.afterFinancialChange();
     showToast('Bill deleted.', 'success');
   };
 
@@ -284,12 +286,7 @@ export default function Home({
         onSaveEdit={(e) => handleRenameSession(e, session.id)}
         onCancelEdit={() => setEditingSessionId(null)}
         onDelete={() => setSessionToDelete(session)}
-        onOpen={() =>
-          onJoinSession(
-            session.id,
-            session.pin || localStorage.getItem('ekwly_pin_' + session.id) || ''
-          )
-        }
+        onOpen={() => onJoinSession(session.id, storage.getSessionPin(session.id))}
       />
     );
   };
@@ -307,7 +304,6 @@ export default function Home({
       />
 
       <div className="w-full flex flex-col gap-4 px-4 py-5 md:px-6">
-        {/* Clean Single-Line Greeting + Entitlement Pill */}
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-2xl font-bold text-main tracking-tight truncate">
             {firstName ? `Hi, ${firstName}` : 'Dashboard'}
@@ -322,7 +318,7 @@ export default function Home({
               className={`shrink-0 px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                 entitlement.isPro
                   ? 'bg-amber-500/12 border-amber-500/35 text-amber-500'
-                  : 'glass-panel text-main hover:border-primary/40'
+                  : 'surface-card text-main hover:border-primary/40'
               }`}
             >
               <Zap size={13} className={entitlement.isPro ? 'text-amber-500' : 'text-primary'} />
@@ -333,7 +329,7 @@ export default function Home({
           )}
         </div>
 
-        {/* Frosted Azure Balance Hero */}
+        {/* Sole Live Frosted Hero Layer inside Scroll Container (120Hz Budget) */}
         <BalanceSummaryCard
           isAnonymous={Boolean(user?.is_anonymous)}
           owedToMe={owedToMe}
@@ -343,9 +339,9 @@ export default function Home({
           onRequireSignIn={onRequireSignIn}
         />
 
-        {/* Circle Activity Social Preview (Replaces Redundant Action Tiles) */}
+        {/* Circle Activity Social Preview (Pseudo-Glass for 120Hz Scroll) */}
         {showCirclePreview && (
-          <div className="glass-panel rounded-2xl p-3.5 flex flex-col gap-2.5">
+          <div className="surface-card rounded-2xl p-3.5 flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2 px-0.5">
               <span className="text-xs font-semibold text-muted flex items-center gap-1.5">
                 <Users size={13} className="text-primary" /> Circle activity
@@ -401,10 +397,7 @@ export default function Home({
                       onClick={() => {
                         utils.haptic('light');
                         if (act.kind === 'bill') {
-                          onJoinSession(
-                            act.ref_id,
-                            localStorage.getItem('ekwly_pin_' + act.ref_id) || ''
-                          );
+                          onJoinSession(act.ref_id, storage.getSessionPin(act.ref_id));
                         } else if (act.kind === 'hangout' || act.kind === 'vacation') {
                           onOpenTrip(act.ref_id);
                         }
@@ -442,7 +435,7 @@ export default function Home({
           </div>
         )}
 
-        {/* 1-Tap Saved Squad Strip */}
+        {/* 1-Tap Cloud Saved Squad Strip */}
         {savedSquads.length > 0 && (
           <div className="surface-card rounded-2xl p-3 flex items-center gap-2 overflow-x-auto no-scrollbar">
             <span className="text-xs font-semibold text-muted flex items-center gap-1.5 shrink-0 pl-1">
@@ -467,7 +460,7 @@ export default function Home({
 
         {/* 3-Mode Spring Workspace Switcher: Bills | Hangouts | Vacations */}
         <div className="flex flex-col flex-1 gap-3 pt-0.5">
-          <div className="glass-panel rounded-2xl p-1 grid grid-cols-3 gap-1 relative">
+          <div className="surface-card rounded-2xl p-1 grid grid-cols-3 gap-1 relative">
             {(
               [
                 { id: 'bills', label: 'Bills', count: standaloneBills.length },
@@ -551,7 +544,6 @@ export default function Home({
                         </div>
                       </div>
                     )}
-
                     {lockedBills.length > 0 && (
                       <div className="flex flex-col gap-2">
                         {draftBills.length > 0 && (
@@ -594,7 +586,7 @@ export default function Home({
                   onOpenCreateTrip={(m) => onOpenCreateTrip(m)}
                   onLegacyMigrated={(legacyId, newTripId) => {
                     removeLegacyFolder(legacyId);
-                    swrCache.invalidate('home_');
+                    invalidateCache.home();
                     onOpenTrip(newTripId);
                   }}
                 />
@@ -616,7 +608,7 @@ export default function Home({
                   onOpenCreateTrip={(m) => onOpenCreateTrip(m)}
                   onLegacyMigrated={(legacyId, newTripId) => {
                     removeLegacyFolder(legacyId);
-                    swrCache.invalidate('home_');
+                    invalidateCache.home();
                     onOpenTrip(newTripId);
                   }}
                 />
