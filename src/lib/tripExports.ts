@@ -107,7 +107,7 @@ export async function exportTripBentoCard(params: {
     ctx.font = '800 20px monospace';
     ctx.textAlign = 'right';
     ctx.fillText(
-      trip.grouping_mode === 'continuous' ? 'OUTING SUMMARY' : 'TRIP SUMMARY',
+      trip.grouping_mode === 'continuous' ? 'HANGOUT SUMMARY' : 'VACATION SUMMARY',
       sheetX + sheetW - 52,
       sheetY + 76
     );
@@ -405,7 +405,7 @@ export async function exportTripToPDF(params: {
       year: 'numeric',
     });
     const modeLabel =
-      trip.grouping_mode === 'continuous' ? 'Outing / Crawl Statement' : 'Multi-Day Trip Statement';
+      trip.grouping_mode === 'continuous' ? 'Hangout Statement' : 'Vacation Statement';
 
     let y = 22;
 

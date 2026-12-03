@@ -64,7 +64,7 @@ export default function TripWorkspace({
   }, []);
 
   if (isLoading) {
-    return <BrandLoader state="equalizer" label="Syncing trip ledger..." fullScreen />;
+    return <BrandLoader state="equalizer" label="Syncing group ledger..." fullScreen />;
   }
 
   if (!trip) {
@@ -124,7 +124,7 @@ export default function TripWorkspace({
             />
           )}
           <Wallet size={15} />
-          <span>Trip ledger</span>
+          <span>Group ledger</span>
         </button>
       </div>
     </div>
@@ -140,8 +140,8 @@ export default function TripWorkspace({
           if (ok) onExit();
         }}
         title={`Delete "${trip.name}"?`}
-        description="Removes the trip workspace. Individual venue bills stay safely accessible in your bill history."
-        confirmLabel="Delete trip"
+        description={`Removes this ${trip.grouping_mode === 'continuous' ? 'hangout' : 'vacation'} workspace. Individual venue bills stay safely in your bill history.`}
+        confirmLabel={`Delete ${trip.grouping_mode === 'continuous' ? 'hangout' : 'vacation'}`}
         variant="danger"
       />
 

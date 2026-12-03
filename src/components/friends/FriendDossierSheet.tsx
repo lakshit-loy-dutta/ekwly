@@ -1,7 +1,15 @@
 import { useState, useEffect } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import QRCode from 'react-qr-code';
-import { Calendar, CheckCircle2, MessageCircle, QrCode, Smartphone, Store } from 'lucide-react';
+import {
+  Calendar,
+  CheckCircle2,
+  MessageCircle,
+  QrCode,
+  Receipt,
+  Smartphone,
+  Store,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { swrCache } from '../../lib/swrCache';
 import { showToast, utils } from '../../lib/utils';
@@ -26,9 +34,16 @@ interface Props {
   onClose: () => void;
   user: SupabaseUser | null;
   myUpiId: string | null;
+  onQuickSplitWithFriend?: (friend: FriendProfileItem) => void;
 }
 
-export default function FriendDossierSheet({ friend, onClose, user, myUpiId }: Props) {
+export default function FriendDossierSheet({
+  friend,
+  onClose,
+  user,
+  myUpiId,
+  onQuickSplitWithFriend,
+}: Props) {
   const [dossierStats, setDossierStats] = useState<FriendDossierStats | null>(null);
   const [dossierBalance, setDossierBalance] = useState<NettedBalanceRow | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -152,11 +167,29 @@ export default function FriendDossierSheet({ friend, onClose, user, myUpiId }: P
               />
               <div className="flex flex-col min-w-0 flex-1">
                 <span className="font-bold text-main text-base truncate">{friend.name}</span>
-                <span className="text-xs font-mono text-muted truncate">
-                  {friend.upi_id || 'No UPI ID linked'}
+                <span className="text-xs font-mono text-primary truncate">
+                  {friend.username ? `@${friend.username}` : friend.upi_id || 'Ekwly friend'}
                 </span>
+                {friend.username && friend.upi_id && (
+                  <span className="text-[0.7rem] font-mono text-muted truncate mt-0.5">
+                    {friend.upi_id}
+                  </span>
+                )}
               </div>
             </div>
+            {onQuickSplitWithFriend && (
+              <button
+                type="button"
+                onClick={() => {
+                  utils.haptic('medium');
+                  onClose();
+                  onQuickSplitWithFriend(friend);
+                }}
+                className="w-full h-11 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+              >
+                <Receipt size={15} /> Split a bill with {friend.name.split(' ')[0]}
+              </button>
+            )}
 
             {isLoading ? (
               <BrandLoader label="Loading shared history..." />

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Check, ChevronDown, ChevronUp, Loader2, MoonStar, Users, X } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronUp, Compass, Loader2, Users, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { showToast, utils } from '../../lib/utils';
 import type { DatabaseSession, SavedSquad, TripGroupingMode } from '../../lib/types';
@@ -123,8 +123,8 @@ export default function CreateTripSheet({
     if (!trimmed) {
       showToast(
         groupingMode === 'continuous'
-          ? 'Give this night out a name (e.g. Indiranagar crawl).'
-          : 'Give this trip a name (e.g. Goa weekend).',
+          ? 'Give this hangout a name (e.g. Indiranagar cafe hop).'
+          : 'Give this vacation a name (e.g. Goa getaway).',
         'error'
       );
       return;
@@ -181,13 +181,13 @@ export default function CreateTripSheet({
     }
   };
 
-  const isNightOut = groupingMode === 'continuous';
+  const isHangout = groupingMode === 'continuous';
 
   return (
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title={isNightOut ? 'Start a night out' : 'Plan a trip'}
+      title={isHangout ? 'Start a hangout' : 'Plan a vacation'}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 pb-4">
         {/* Plain-English Mode Cards */}
@@ -199,16 +199,17 @@ export default function CreateTripSheet({
               setGroupingMode('continuous');
             }}
             className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1.5 transition-colors ${
-              isNightOut
+              isHangout
                 ? 'bg-primary/14 border-primary/55 text-main'
                 : 'bg-page/70 border-border text-muted hover:text-main'
             }`}
           >
             <span className="text-xs font-bold flex items-center gap-1.5 text-main">
-              <MoonStar size={14} className="text-primary" /> Night out
+              <Compass size={14} className="text-primary" /> Hangout
             </span>
             <span className="text-[0.72rem] text-muted leading-snug">
-              One running tab past midnight for bar hops, dinners &amp; concerts.
+              One running tab across stops — cafe hops, day plans, or late nights with no midnight
+              split.
             </span>
           </button>
 
@@ -219,35 +220,39 @@ export default function CreateTripSheet({
               setGroupingMode('by_day');
             }}
             className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1.5 transition-colors ${
-              !isNightOut
+              !isHangout
                 ? 'bg-primary/14 border-primary/55 text-main'
                 : 'bg-page/70 border-border text-muted hover:text-main'
             }`}
           >
             <span className="text-xs font-bold flex items-center gap-1.5 text-main">
-              <Calendar size={14} className="text-primary" /> Trip
+              <Calendar size={14} className="text-primary" /> Vacation
             </span>
             <span className="text-[0.72rem] text-muted leading-snug">
-              Organized day by day for weekend getaways, road trips &amp; vacations.
+              Organized day by day for multi-day getaways, road trips &amp; holidays.
             </span>
           </button>
         </div>
 
         <div className="flex flex-col gap-1.5">
           <label className="text-xs font-semibold text-muted">
-            {isNightOut ? 'What are we calling tonight?' : 'Where are you headed?'}
+            {isHangout ? 'What are you calling this hangout?' : 'Where are you headed?'}
           </label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={isNightOut ? 'e.g. Saturday in Indiranagar' : 'e.g. Goa weekend'}
+            placeholder={
+              isHangout
+                ? 'e.g. Sunday cafe hop, Saturday in Indiranagar'
+                : 'e.g. Goa getaway, Coorg holiday'
+            }
             className="w-full h-11 bg-page border border-border rounded-xl px-3.5 text-sm font-medium"
             required
           />
         </div>
 
-        {!isNightOut && (
+        {!isHangout && (
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold text-muted">Starts (optional)</label>
@@ -429,7 +434,7 @@ export default function CreateTripSheet({
           className="w-full h-11 mt-1 bg-primary hover:bg-primary-hover text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
         >
           {isCreating && <Loader2 size={15} className="animate-spin" />}
-          {isNightOut ? 'Start night out' : 'Create trip'}
+          {isHangout ? 'Start hangout' : 'Create vacation'}
         </button>
       </form>
     </BottomSheet>

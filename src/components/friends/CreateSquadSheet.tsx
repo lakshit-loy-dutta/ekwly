@@ -7,6 +7,7 @@ import BottomSheet from '../ui/BottomSheet';
 export interface FriendProfileItem {
   id: string;
   name: string;
+  username?: string | null;
   avatar_url: string | null;
   upi_id: string | null;
 }

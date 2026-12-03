@@ -19,6 +19,9 @@ import ProUpgradeSheet from './ui/ProUpgradeSheet';
 import UserAvatar from './ui/UserAvatar';
 import SuccessPulse from './ui/SuccessPulse';
 import CreateTripSheet from './home/CreateTripSheet';
+import JoinRoomSheet from './home/JoinRoomSheet';
+import QrScannerModal from './ui/QrScannerModal';
+import type { FriendProfileItem } from './friends/CreateSquadSheet';
 import {
   ChevronLeft,
   Sun,
@@ -32,7 +35,7 @@ import {
   WifiOff,
   HelpCircle,
   Receipt,
-  MoonStar,
+  Compass,
   Calendar,
 } from 'lucide-react';
 
@@ -69,6 +72,12 @@ export default function AppRouter() {
   const [showCreateTripSheet, setShowCreateTripSheet] = useState(false);
   const [createTripDefaultMode, setCreateTripDefaultMode] =
     useState<TripGroupingMode>('continuous');
+  const [showJoinSheet, setShowJoinSheet] = useState(false);
+  const [isScanningRoom, setIsScanningRoom] = useState(false);
+  const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
+  const [friendsInitialTab, setFriendsInitialTab] = useState<'friends' | 'requests' | 'squads'>(
+    'friends'
+  );
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -86,6 +95,7 @@ export default function AppRouter() {
     showProSheet,
     showQuickCreate,
     showCreateTripSheet,
+    showJoinSheet,
   });
   modalsRef.current = {
     isProfileOpen,
@@ -94,6 +104,7 @@ export default function AppRouter() {
     showProSheet,
     showQuickCreate,
     showCreateTripSheet,
+    showJoinSheet,
   };
 
   // Synchronizes concurrent getSession() and onAuthStateChange() calls so isAuthChecking
@@ -127,11 +138,10 @@ export default function AppRouter() {
       const friendToAdd = urlParams.get('add_friend');
 
       if (friendToAdd && friendToAdd !== currentUser.id) {
-        const { error } = await supabase.from('connections').insert({
-          user_id: currentUser.id,
-          friend_id: friendToAdd,
+        const { error } = await supabase.rpc('connect_via_invite_qr', {
+          p_friend_id: friendToAdd,
         });
-        if (!error) showToast('Friend added to your network!', 'success');
+        if (!error) showToast('Friend connected to your circle!', 'success');
         window.history.replaceState({}, '', window.location.pathname);
       }
 
@@ -139,6 +149,16 @@ export default function AppRouter() {
         setIsOnboarding(false);
         return false;
       }
+
+      // Seed unread incoming friend request badge for BottomDock
+      supabase
+        .from('connections')
+        .select('user_id', { count: 'exact', head: true })
+        .eq('friend_id', currentUser.id)
+        .eq('status', 'pending')
+        .then(({ count }) => {
+          if (typeof count === 'number') setPendingFriendRequests(count);
+        });
 
       const { data: profile } = await supabase
         .from('profiles')
@@ -268,6 +288,10 @@ export default function AppRouter() {
     });
 
     const handlePopState = (e: PopStateEvent) => {
+      if (modalsRef.current.showJoinSheet) {
+        setShowJoinSheet(false);
+        return;
+      }
       if (modalsRef.current.showQuickCreate) {
         setShowQuickCreate(false);
         return;
@@ -307,7 +331,9 @@ export default function AppRouter() {
     let urlOpenHandle: { remove: () => Promise<void> } | null = null;
     if (Capacitor.isNativePlatform()) {
       CapApp.addListener('backButton', () => {
-        if (modalsRef.current.showQuickCreate) {
+        if (modalsRef.current.showJoinSheet) {
+          setShowJoinSheet(false);
+        } else if (modalsRef.current.showQuickCreate) {
           setShowQuickCreate(false);
         } else if (modalsRef.current.showCreateTripSheet) {
           setShowCreateTripSheet(false);
@@ -423,13 +449,8 @@ export default function AppRouter() {
     await handleInstantCreateSession(`${squad.name} Split`, squad.members);
   };
 
-  const handleOpenLobby = (mode: 'create' | 'join', customTitle?: string) => {
-    if (mode === 'create') {
-      handleInstantCreateSession(customTitle || null);
-      return;
-    }
-    setLobbyMode('join');
-    navigateTo('lobby');
+  const handleQuickSplitWithFriend = async (friend: FriendProfileItem) => {
+    await handleInstantCreateSession(null, [{ name: friend.name, user_id: friend.id }]);
   };
 
   const handleJoinSession = async (id: string, pin: string, fromTripId?: string | null) => {
@@ -517,10 +538,25 @@ export default function AppRouter() {
 
   const handleSelectDockTab = (tab: DockTab) => {
     if (tab !== currentView) {
+      if (tab === 'friends') setFriendsInitialTab('friends');
       navigateTo(tab);
     }
   };
-
+  const handleScannedRoomOrFriendQr = async (scannedUrl: string) => {
+    const parsed = utils.parseEkwlyQr(scannedUrl);
+    if (parsed?.type === 'session' && parsed.pin) {
+      await handleJoinSession(parsed.sessionId, parsed.pin);
+    } else if (parsed?.type === 'trip' && parsed.pin) {
+      await handleOpenTrip(parsed.tripId, parsed.pin);
+    } else if (parsed?.type === 'friend') {
+      const { error } = await supabase.rpc('connect_via_invite_qr', {
+        p_friend_id: parsed.friendId,
+      });
+      if (!error) showToast('Friend connected via QR!', 'success');
+    } else {
+      showToast('Invalid Ekwly QR code.', 'error');
+    }
+  };
   const isSubView =
     currentView === 'session' ||
     currentView === 'trip' ||
@@ -540,10 +576,10 @@ export default function AppRouter() {
 
   const getHeaderTitle = () => {
     if (currentView === 'profile') return isOnboarding ? 'Complete Setup' : 'Your Profile';
-    if (currentView === 'friends') return 'Dining Network';
+    if (currentView === 'friends') return 'Friends & Circle';
     if (currentView === 'ledger') return 'Global Ledger';
     if (currentView === 'analytics') return 'Personal Insights';
-    if (currentView === 'trip') return 'Trip Workspace';
+    if (currentView === 'trip') return 'Group Workspace';
     return 'Split Workbench';
   };
   const isTripInvite = currentView === 'trip';
@@ -558,9 +594,9 @@ export default function AppRouter() {
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: isTripInvite ? 'Join my Ekwly Trip!' : 'Join my Ekwly Split!',
+          title: isTripInvite ? 'Join my Ekwly Group!' : 'Join my Ekwly Split!',
           text: isTripInvite
-            ? `Tap to join our shared trip on Ekwly (PIN: ${invitePin}):`
+            ? `Tap to join our shared hangout/vacation on Ekwly (PIN: ${invitePin}):`
             : `Tap to join my live bill split on Ekwly (PIN: ${invitePin}):`,
           url: inviteUrl,
         });
@@ -611,6 +647,19 @@ export default function AppRouter() {
             handleOpenTrip(tripId, pin);
           }}
         />
+        <QrScannerModal
+          isOpen={isScanningRoom}
+          title="Scan Ekwly QR"
+          onClose={() => setIsScanningRoom(false)}
+          onScanSuccess={(text) => void handleScannedRoomOrFriendQr(text)}
+        />
+        <JoinRoomSheet
+          isOpen={showJoinSheet}
+          onClose={() => setShowJoinSheet(false)}
+          onScanQr={() => setIsScanningRoom(true)}
+          onJoinSession={handleJoinSession}
+          onJoinTrip={(tId, pin) => handleOpenTrip(tId, pin)}
+        />
 
         {/* UNIFIED STICKY GLASSMORPHIC HEADER (With Top Safe-Area Boundary & Seamless Session Subnav Slot) */}
         {currentView !== 'auth' && currentView !== 'lobby' && (
@@ -657,6 +706,22 @@ export default function AppRouter() {
                   >
                     <WifiOff size={12} /> Offline
                   </span>
+                )}
+
+                {currentView === 'home' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      utils.haptic('light');
+                      setShowJoinSheet(true);
+                    }}
+                    aria-label="Scan QR or join with PIN"
+                    title="Scan QR or enter PIN"
+                    className="h-9 px-2.5 rounded-full glass-pill text-primary hover:bg-primary/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  >
+                    <QrCode size={15} />
+                    <span>Join</span>
+                  </button>
                 )}
 
                 {(currentView === 'session' || currentView === 'trip') && (
@@ -758,12 +823,12 @@ export default function AppRouter() {
               className="w-full p-4 rounded-2xl bg-page/80 hover:bg-subtle border border-border hover:border-primary/45 text-left flex items-center gap-3.5 transition-colors active:scale-[0.98]"
             >
               <div className="w-11 h-11 rounded-xl bg-primary/14 text-primary flex items-center justify-center shrink-0">
-                <MoonStar size={20} />
+                <Compass size={20} />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="font-semibold text-sm text-main">Start a night out</span>
+                <span className="font-semibold text-sm text-main">Start a hangout</span>
                 <span className="text-xs text-muted">
-                  One running tab past midnight for bar hops &amp; dinners
+                  One running tab across stops — cafe hops, day plans, or late nights
                 </span>
               </div>
             </button>
@@ -781,9 +846,9 @@ export default function AppRouter() {
                 <Calendar size={20} />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="font-semibold text-sm text-main">Plan a trip</span>
+                <span className="font-semibold text-sm text-main">Plan a vacation</span>
                 <span className="text-xs text-muted">
-                  Day-by-day shared ledger for getaways &amp; vacations
+                  Organized day by day for multi-day getaways &amp; holidays
                 </span>
               </div>
             </button>
@@ -794,12 +859,12 @@ export default function AppRouter() {
         <BottomSheet
           isOpen={showInviteModal}
           onClose={() => setShowInviteModal(false)}
-          title={isTripInvite ? 'Invite to Trip' : 'Invite to Table'}
+          title={isTripInvite ? 'Invite to Group' : 'Invite to Table'}
         >
           <div className="flex flex-col items-center">
             <p className="text-sm text-muted text-center mb-6">
               {isTripInvite
-                ? 'Have friends scan this QR code to join this shared trip, log expenses, and view the consolidated ledger.'
+                ? 'Have friends scan this QR code to join this hangout or vacation, log expenses, and view the shared ledger.'
                 : 'Have your friends scan this QR code to join the live session, or share the direct link below.'}
             </p>
 
@@ -817,19 +882,19 @@ export default function AppRouter() {
               ) : (
                 <Copy size={18} />
               )}
-              {isTripInvite ? 'Share Trip Link' : 'Share Room Link'}
+              {isTripInvite ? 'Share Group Link' : 'Share Room Link'}
             </button>
 
             <div className="flex gap-4 w-full">
               <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
                 <p className="text-xs font-semibold text-muted mb-1">
-                  {isTripInvite ? 'Trip ID' : 'Room ID'}
+                  {isTripInvite ? 'Group ID' : 'Room ID'}
                 </p>
                 <p className="text-base font-mono font-bold text-main truncate">{inviteId}</p>
               </div>
               <div className="flex-1 bg-subtle border border-border rounded-xl p-3 text-center">
                 <p className="text-xs font-semibold text-muted mb-1">
-                  {isTripInvite ? 'Trip PIN' : 'Room PIN'}
+                  {isTripInvite ? 'Group PIN' : 'Room PIN'}
                 </p>
                 <p className="text-base font-mono font-bold text-primary tracking-widest tabular-nums">
                   {invitePin}
@@ -971,7 +1036,6 @@ export default function AppRouter() {
                   className="flex-1 flex flex-col"
                 >
                   <Home
-                    onOpenLobby={handleOpenLobby}
                     onJoinSession={handleJoinSession}
                     onOpenTrip={handleOpenTrip}
                     onOpenCreateTrip={(mode = 'continuous') => {
@@ -980,6 +1044,11 @@ export default function AppRouter() {
                     }}
                     onLaunchSquadSession={handleLaunchSquadSession}
                     onViewLedger={() => navigateTo('ledger')}
+                    onOpenFriends={(tab = 'friends') => {
+                      setFriendsInitialTab(tab);
+                      navigateTo('friends');
+                    }}
+                    onPendingCountChange={setPendingFriendRequests}
                     onOpenProPlans={() => setShowProSheet(true)}
                     onRequireSignIn={handleSignOut}
                     user={user}
@@ -1017,7 +1086,17 @@ export default function AppRouter() {
                   transition={{ duration: 0.15 }}
                   className="flex-1 flex flex-col"
                 >
-                  <Friends user={user} onBack={() => navigateTo('home')} />
+                  <Friends
+                    user={user}
+                    onBack={() => navigateTo('home')}
+                    initialTab={friendsInitialTab}
+                    onQuickSplitWithFriend={handleQuickSplitWithFriend}
+                    onOpenSession={(sid) =>
+                      handleJoinSession(sid, localStorage.getItem('ekwly_pin_' + sid) || '')
+                    }
+                    onOpenTrip={(tid) => handleOpenTrip(tid)}
+                    onPendingCountChange={setPendingFriendRequests}
+                  />
                 </motion.div>
               )}
 
@@ -1118,6 +1197,7 @@ export default function AppRouter() {
             activeTab={currentView as DockTab}
             onSelectTab={handleSelectDockTab}
             onNewSession={() => setShowQuickCreate(true)}
+            pendingFriendRequests={pendingFriendRequests}
           />
         )}
       </div>

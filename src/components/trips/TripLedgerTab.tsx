@@ -174,11 +174,12 @@ export default function TripLedgerTab({
         variant="success"
       />
 
+      {/* Dynamic noun for hangout vs vacation */}
       <ConfirmSheet
         isOpen={confirmSettleAll}
         onClose={() => setConfirmSettleAll(false)}
         onConfirm={onSettleEntireTrip}
-        title="Settle entire trip?"
+        title={`Settle entire ${trip.grouping_mode === 'continuous' ? 'hangout' : 'vacation'}?`}
         description={`Mark every remaining unsettled balance across "${trip.name}" as paid?`}
         confirmLabel="Mark all paid"
         variant="success"
@@ -188,7 +189,9 @@ export default function TripLedgerTab({
       <div className="glass-hero rounded-3xl p-5 text-white flex flex-col gap-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col">
-            <span className="text-white/80 text-xs font-medium">Total trip spend</span>
+            <span className="text-white/80 text-xs font-medium">
+              Total {trip.grouping_mode === 'continuous' ? 'hangout' : 'vacation'} spend
+            </span>
             <span className="text-3xl font-extrabold tracking-tight tabular-nums mt-0.5">
               <AnimatedNumber value={analytics.totalSpend} />
             </span>

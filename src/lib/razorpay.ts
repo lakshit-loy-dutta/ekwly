@@ -19,12 +19,12 @@ export interface EkwlyPlanSpec {
 export const EKWLY_PLANS: EkwlyPlanSpec[] = [
   {
     id: 'trip_pass_7d',
-    name: '7-Day Trip Pass',
-    badge: 'WEEKEND / GOA TRIP',
+    name: '7-Day Vacation Pass',
+    badge: 'WEEKEND / VACATION',
     priceInr: 49,
     amountPaise: 4900,
     periodLabel: 'for 7 days (One-Time)',
-    description: 'Unlimited AI Magic Scans & Bento Receipt Cards for your entire group trip.',
+    description: 'Unlimited AI Magic Scans & Pro Insights for your entire group vacation.',
   },
   {
     id: 'pro_monthly',

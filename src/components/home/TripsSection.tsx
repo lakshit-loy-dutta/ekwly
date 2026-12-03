@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Calendar, ChevronRight, Loader2, MoonStar, Plus } from 'lucide-react';
+import { ArrowUpRight, Calendar, ChevronRight, Compass, Loader2, Plus } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { showToast, utils } from '../../lib/utils';
 import type { DatabaseTrip, TripGroupingMode } from '../../lib/types';
@@ -25,7 +25,7 @@ export default function TripsSection({
   onLegacyMigrated,
 }: Props) {
   const [migratingId, setMigratingId] = useState<string | null>(null);
-  const isNightOut = mode === 'continuous';
+  const isHangout = mode === 'continuous';
 
   const handleUpgradeLegacyFolder = async (folder: LocalTripFolder) => {
     setMigratingId(folder.id);
@@ -65,11 +65,11 @@ export default function TripsSection({
 
   return (
     <div className="flex flex-col gap-3">
-      {!isNightOut && legacyFolders.length > 0 && (
+      {!isHangout && legacyFolders.length > 0 && (
         <div className="glass-panel border-primary/35 rounded-2xl p-3.5 flex flex-col gap-2.5">
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-semibold text-primary">
-              Upgrade local trip folders to Shared Trips
+              Upgrade local folders to Shared Vacations
             </span>
             <span className="text-xs text-muted">
               Sync across devices, log quick cab/stay expenses, and share live invite QRs.
@@ -109,16 +109,16 @@ export default function TripsSection({
       {trips.length === 0 ? (
         <div className="surface-card border-dashed rounded-2xl p-6 text-center flex flex-col items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-page border border-border text-primary flex items-center justify-center">
-            {isNightOut ? <MoonStar size={20} /> : <Calendar size={20} />}
+            {isHangout ? <Compass size={20} /> : <Calendar size={20} />}
           </div>
           <div className="flex flex-col gap-1 max-w-xs">
             <h4 className="font-semibold text-main text-sm">
-              {isNightOut ? 'No nights out yet' : 'No trips yet'}
+              {isHangout ? 'No hangouts yet' : 'No vacations yet'}
             </h4>
             <p className="text-xs text-muted leading-relaxed">
-              {isNightOut
-                ? 'Track bar hops, dinners, and late-night cabs on one running tab and settle in one transfer per person.'
-                : 'Organize weekend getaways and vacations day by day with itemized bills, quick expenses, and a shared ledger.'}
+              {isHangout
+                ? 'Track cafe hops, day plans, dinners, and cabs on one running tab and settle in one transfer per person.'
+                : 'Organize multi-day getaways and holidays day by day with itemized bills, quick expenses, and a shared ledger.'}
             </p>
           </div>
           <button
@@ -126,7 +126,7 @@ export default function TripsSection({
             onClick={() => onOpenCreateTrip(mode)}
             className="h-10 px-4 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-xs flex items-center gap-1.5 transition-colors"
           >
-            <Plus size={14} /> {isNightOut ? 'Start a night out' : 'Plan a trip'}
+            <Plus size={14} /> {isHangout ? 'Start a hangout' : 'Plan a vacation'}
           </button>
         </div>
       ) : (
@@ -145,7 +145,7 @@ export default function TripsSection({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
-                    {isNightOut ? <MoonStar size={18} /> : <Calendar size={18} />}
+                    {isHangout ? <Compass size={18} /> : <Calendar size={18} />}
                   </div>
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5">

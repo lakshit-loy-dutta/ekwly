@@ -1,7 +1,17 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
-import { Calendar, MoonStar, QrCode, Receipt, Search, Users, Zap } from 'lucide-react';
+import {
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  Compass,
+  Receipt,
+  Search,
+  UserPlus,
+  Users,
+  Zap,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { swrCache } from '../lib/swrCache';
 import { useUserEntitlement } from '../lib/entitlements';
@@ -14,14 +24,13 @@ import type {
   SavedSquad,
   TripGroupingMode,
 } from '../lib/types';
-import QrScannerModal from './ui/QrScannerModal';
 import ConfirmSheet from './ui/ConfirmSheet';
 import BrandLoader from './ui/BrandLoader';
 import BalanceSummaryCard from './home/BalanceSummaryCard';
 import SessionListRow from './home/SessionListRow';
 import TripsSection from './home/TripsSection';
-import JoinRoomSheet from './home/JoinRoomSheet';
 import type { LocalTripFolder } from './home/CreateTripSheet';
+import type { SocialActivityItem } from './Friends';
 
 interface CachedHomeData {
   recentSessions: DatabaseSession[];
@@ -29,32 +38,36 @@ interface CachedHomeData {
   owedToMe: number;
   iOwe: number;
   topPendingCreditors: NettedBalanceRow[];
+  incomingRequestCount: number;
+  recentActivity: SocialActivityItem[];
 }
 
 interface Props {
-  onOpenLobby: (mode: 'create' | 'join', customTitle?: string) => void;
   onJoinSession: (sessionId: string, pin: string) => void;
   onOpenTrip: (tripId: string, pin?: string | null) => void;
   onOpenCreateTrip: (mode?: TripGroupingMode) => void;
   onLaunchSquadSession?: (squad: SavedSquad) => void;
   onViewLedger: () => void;
+  onOpenFriends: (tab?: 'friends' | 'requests' | 'squads') => void;
+  onPendingCountChange?: (count: number) => void;
   onOpenProPlans?: () => void;
   onRequireSignIn?: () => void;
   user: SupabaseUser | null;
 }
 
 export default function Home({
-  onOpenLobby,
   onJoinSession,
   onOpenTrip,
   onOpenCreateTrip,
   onLaunchSquadSession,
   onViewLedger,
+  onOpenFriends,
+  onPendingCountChange,
   onOpenProPlans,
   onRequireSignIn,
   user,
 }: Props) {
-  const cacheKey = `home_${user?.id || 'guest'}`;
+  const cacheKey = `home_v2_${user?.id || 'guest'}`;
   const cached = swrCache.get<CachedHomeData>(cacheKey);
   const entitlement = useUserEntitlement(user && !user.is_anonymous ? user.id : null);
 
@@ -66,6 +79,12 @@ export default function Home({
   const [iOwe, setIOwe] = useState(cached?.iOwe || 0);
   const [topPending, setTopPending] = useState<NettedBalanceRow[]>(
     cached?.topPendingCreditors || []
+  );
+  const [incomingRequestCount, setIncomingRequestCount] = useState(
+    cached?.incomingRequestCount || 0
+  );
+  const [recentActivity, setRecentActivity] = useState<SocialActivityItem[]>(
+    cached?.recentActivity || []
   );
   const [isLoading, setIsLoading] = useState(!cached);
   const [savedSquads, setSavedSquads] = useState<SavedSquad[]>(() =>
@@ -82,12 +101,10 @@ export default function Home({
     }
   });
 
-  const [workspaceMode, setWorkspaceMode] = useState<'bills' | 'nights' | 'trips'>('bills');
+  const [workspaceMode, setWorkspaceMode] = useState<'bills' | 'hangouts' | 'vacations'>('bills');
   const [sessionSearch, setSessionSearch] = useState('');
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editSessionName, setEditSessionName] = useState('');
-  const [showJoinSheet, setShowJoinSheet] = useState(false);
-  const [isScanningRoom, setIsScanningRoom] = useState(false);
   const [sessionToDelete, setSessionToDelete] = useState<DatabaseSession | null>(null);
 
   useEffect(() => {
@@ -106,7 +123,7 @@ export default function Home({
         setIsLoading(false);
         return;
       }
-      const [sessionRes, tripsRes, creditorRes, debtorRes] = await Promise.all([
+      const [sessionRes, tripsRes, creditorRes, debtorRes, socialRes] = await Promise.all([
         supabase
           .from('sessions')
           .select('id, name, venue_name, host_id, status, created_at, trip_id, session_kind')
@@ -115,29 +132,49 @@ export default function Home({
         supabase.from('trips').select('*').order('created_at', { ascending: false }).limit(25),
         supabase.from('global_ledger').select('*').eq('creditor_id', user.id),
         supabase.from('global_ledger').select('*').eq('debtor_id', user.id),
+        supabase.rpc('get_social_graph'),
       ]);
+
       const nextSessions = (sessionRes.data || []) as DatabaseSession[];
       const nextTrips = (tripsRes.data || []) as DatabaseTrip[];
       const netted = utils.netBilateralBalances(
         (creditorRes.data || []) as GlobalLedgerRow[],
         (debtorRes.data || []) as GlobalLedgerRow[]
       );
+
+      const socialPayload = (socialRes.data || {}) as {
+        incoming_requests?: unknown[];
+        recent_activity?: SocialActivityItem[];
+      };
+      const nextIncomingCount = Array.isArray(socialPayload.incoming_requests)
+        ? socialPayload.incoming_requests.length
+        : 0;
+      const nextActivity = Array.isArray(socialPayload.recent_activity)
+        ? socialPayload.recent_activity.slice(0, 2)
+        : [];
+
       setRecentSessions(nextSessions);
       setTrips(nextTrips);
       setOwedToMe(netted.totalOwedToMe);
       setIOwe(netted.totalIOwe);
       setTopPending(netted.netOwedToMe.slice(0, 3));
+      setIncomingRequestCount(nextIncomingCount);
+      setRecentActivity(nextActivity);
+      onPendingCountChange?.(nextIncomingCount);
+
       swrCache.set<CachedHomeData>(cacheKey, {
         recentSessions: nextSessions,
         trips: nextTrips,
         owedToMe: netted.totalOwedToMe,
         iOwe: netted.totalIOwe,
         topPendingCreditors: netted.netOwedToMe.slice(0, 3),
+        incomingRequestCount: nextIncomingCount,
+        recentActivity: nextActivity,
       });
       setIsLoading(false);
     };
     fetchDashboardData();
-  }, [user, cacheKey]);
+  }, [user, cacheKey, onPendingCountChange]);
 
   const removeLegacyFolder = (legacyId: string) => {
     const next = legacyTripFolders.filter((f) => f.id !== legacyId);
@@ -145,17 +182,6 @@ export default function Home({
     if (typeof window !== 'undefined') {
       if (next.length === 0) localStorage.removeItem(tripStorageKey);
       else localStorage.setItem(tripStorageKey, JSON.stringify(next));
-    }
-  };
-
-  const processScannedUrl = (scannedUrl: string) => {
-    const parsed = utils.parseEkwlyQr(scannedUrl);
-    if (parsed?.type === 'session' && parsed.pin) {
-      onJoinSession(parsed.sessionId, parsed.pin);
-    } else if (parsed?.type === 'trip' && parsed.pin) {
-      onOpenTrip(parsed.tripId, parsed.pin);
-    } else {
-      showToast('Invalid room or trip QR code.', 'error');
     }
   };
 
@@ -170,6 +196,8 @@ export default function Home({
       owedToMe,
       iOwe,
       topPendingCreditors: topPending,
+      incomingRequestCount,
+      recentActivity,
     });
     await supabase.from('sessions').delete().eq('id', delId);
     swrCache.invalidate('ledger_');
@@ -191,7 +219,6 @@ export default function Home({
     if (error) showToast('Failed to rename bill.', 'error');
   };
 
-  // Venue-first display title (falls back to custom name, then human date)
   const getSessionTitle = (session: DatabaseSession) => {
     const venue = (session.venue_name || '').trim();
     const custom = (session.name || '').trim();
@@ -204,7 +231,6 @@ export default function Home({
     })} bill`;
   };
 
-  // Standalone bills only (excludes child stops belonging to a Trip or Night Out)
   const standaloneBills = useMemo(
     () => recentSessions.filter((s) => !s.trip_id && s.session_kind !== 'quick'),
     [recentSessions]
@@ -230,15 +256,15 @@ export default function Home({
     [filteredBills]
   );
 
-  const nightOuts = useMemo(() => trips.filter((t) => t.grouping_mode === 'continuous'), [trips]);
-  const multiDayTrips = useMemo(
-    () => trips.filter((t) => t.grouping_mode !== 'continuous'),
-    [trips]
-  );
+  const hangouts = useMemo(() => trips.filter((t) => t.grouping_mode === 'continuous'), [trips]);
+  const vacations = useMemo(() => trips.filter((t) => t.grouping_mode !== 'continuous'), [trips]);
 
   const firstName = user?.user_metadata?.full_name
     ? user.user_metadata.full_name.split(' ')[0]
     : '';
+
+  const showCirclePreview =
+    !user?.is_anonymous && (incomingRequestCount > 0 || recentActivity.length > 0);
 
   const renderBillRow = (session: DatabaseSession) => {
     const title = getSessionTitle(session);
@@ -270,21 +296,6 @@ export default function Home({
 
   return (
     <div className="w-full flex flex-col flex-1 bg-transparent pb-32">
-      <QrScannerModal
-        isOpen={isScanningRoom}
-        title="Scan room or trip QR"
-        onClose={() => setIsScanningRoom(false)}
-        onScanSuccess={processScannedUrl}
-      />
-
-      <JoinRoomSheet
-        isOpen={showJoinSheet}
-        onClose={() => setShowJoinSheet(false)}
-        onScanQr={() => setIsScanningRoom(true)}
-        onJoinSession={onJoinSession}
-        onJoinTrip={(tId, pin) => onOpenTrip(tId, pin)}
-      />
-
       <ConfirmSheet
         isOpen={Boolean(sessionToDelete)}
         onClose={() => setSessionToDelete(null)}
@@ -332,48 +343,104 @@ export default function Home({
           onRequireSignIn={onRequireSignIn}
         />
 
-        {/* 2 Non-Redundant Glass Quick Actions (Center + Dock handles New Bill / Night Out / Trip) */}
-        <div className="grid grid-cols-2 gap-3">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={() => {
-              utils.haptic('light');
-              setShowJoinSheet(true);
-            }}
-            className="glass-panel hover:border-primary/45 text-main rounded-2xl p-3.5 flex items-center gap-3 transition-colors text-left"
-          >
-            <div className="w-10 h-10 rounded-xl bg-primary/14 text-primary flex items-center justify-center shrink-0">
-              <QrCode size={19} strokeWidth={2.2} />
+        {/* Circle Activity Social Preview (Replaces Redundant Action Tiles) */}
+        {showCirclePreview && (
+          <div className="glass-panel rounded-2xl p-3.5 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="text-xs font-semibold text-muted flex items-center gap-1.5">
+                <Users size={13} className="text-primary" /> Circle activity
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  utils.haptic('light');
+                  onOpenFriends(incomingRequestCount > 0 ? 'requests' : 'friends');
+                }}
+                className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-0.5"
+              >
+                View all <ArrowRight size={12} />
+              </button>
             </div>
-            <div className="flex flex-col min-w-0">
-              <span className="font-semibold text-sm text-main truncate">Scan / Join</span>
-              <span className="text-xs text-muted truncate">QR or room PIN</span>
-            </div>
-          </motion.button>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={() => {
-              utils.haptic('medium');
-              onOpenCreateTrip(workspaceMode === 'trips' ? 'by_day' : 'continuous');
-            }}
-            className="glass-panel hover:border-primary/45 text-main rounded-2xl p-3.5 flex items-center gap-3 transition-colors text-left"
-          >
-            <div className="w-10 h-10 rounded-xl bg-primary/14 text-primary flex items-center justify-center shrink-0">
-              {workspaceMode === 'trips' ? (
-                <Calendar size={19} strokeWidth={2.2} />
-              ) : (
-                <MoonStar size={19} strokeWidth={2.2} />
-              )}
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span className="font-semibold text-sm text-main truncate">Trip / Night out</span>
-              <span className="text-xs text-muted truncate">Multi-stop tab</span>
-            </div>
-          </motion.button>
-        </div>
+            {incomingRequestCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  utils.haptic('light');
+                  onOpenFriends('requests');
+                }}
+                className="w-full px-3 py-2.5 rounded-xl bg-primary/12 hover:bg-primary/18 border border-primary/30 flex items-center justify-between gap-2 text-left transition-colors"
+              >
+                <span className="text-xs font-semibold text-primary flex items-center gap-2">
+                  <UserPlus size={14} />
+                  {incomingRequestCount} friend{' '}
+                  {incomingRequestCount === 1 ? 'request' : 'requests'} waiting
+                </span>
+                <span className="text-xs font-bold text-primary shrink-0">Review →</span>
+              </button>
+            )}
+
+            {recentActivity.length > 0 && (
+              <div className="flex flex-col divide-y divide-border/60">
+                {recentActivity.map((act) => {
+                  const Icon =
+                    act.kind === 'settled'
+                      ? CheckCircle2
+                      : act.kind === 'hangout'
+                        ? Compass
+                        : act.kind === 'vacation'
+                          ? Calendar
+                          : Receipt;
+                  const canOpen =
+                    act.kind === 'bill' || act.kind === 'hangout' || act.kind === 'vacation';
+                  return (
+                    <button
+                      key={act.id}
+                      type="button"
+                      disabled={!canOpen}
+                      onClick={() => {
+                        utils.haptic('light');
+                        if (act.kind === 'bill') {
+                          onJoinSession(
+                            act.ref_id,
+                            localStorage.getItem('ekwly_pin_' + act.ref_id) || ''
+                          );
+                        } else if (act.kind === 'hangout' || act.kind === 'vacation') {
+                          onOpenTrip(act.ref_id);
+                        }
+                      }}
+                      className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2.5 text-left hover:opacity-90 disabled:cursor-default"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            act.kind === 'settled'
+                              ? 'bg-emerald-500/12 text-emerald-500'
+                              : 'bg-primary/12 text-primary'
+                          }`}
+                        >
+                          <Icon size={14} />
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-xs font-semibold text-main truncate">
+                            {act.title}
+                          </span>
+                          <span className="text-[0.7rem] text-muted truncate">{act.subtitle}</span>
+                        </div>
+                      </div>
+                      <span className="text-[0.68rem] text-muted tabular-nums shrink-0">
+                        {new Date(act.created_at).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 1-Tap Saved Squad Strip */}
         {savedSquads.length > 0 && (
@@ -387,11 +454,7 @@ export default function Home({
                 type="button"
                 onClick={() => {
                   utils.haptic('medium');
-                  if (onLaunchSquadSession) {
-                    onLaunchSquadSession(squad);
-                  } else {
-                    onOpenLobby('create', `${squad.name} split`);
-                  }
+                  if (onLaunchSquadSession) onLaunchSquadSession(squad);
                 }}
                 className="shrink-0 h-8 px-3 rounded-xl bg-page hover:bg-subtle text-main border border-border text-xs font-semibold flex items-center gap-1 active:scale-95 transition-transform"
               >
@@ -402,14 +465,14 @@ export default function Home({
           </div>
         )}
 
-        {/* 3-Mode Spring Workspace Switcher: Bills | Night Outs | Trips */}
-        <div className="flex flex-col flex-1 gap-3 pt-1">
+        {/* 3-Mode Spring Workspace Switcher: Bills | Hangouts | Vacations */}
+        <div className="flex flex-col flex-1 gap-3 pt-0.5">
           <div className="glass-panel rounded-2xl p-1 grid grid-cols-3 gap-1 relative">
             {(
               [
                 { id: 'bills', label: 'Bills', count: standaloneBills.length },
-                { id: 'nights', label: 'Night outs', count: nightOuts.length },
-                { id: 'trips', label: 'Trips', count: multiDayTrips.length },
+                { id: 'hangouts', label: 'Hangouts', count: hangouts.length },
+                { id: 'vacations', label: 'Vacations', count: vacations.length },
               ] as const
             ).map((tab) => {
               const isActive = workspaceMode === tab.id;
@@ -509,15 +572,14 @@ export default function Home({
                     <Receipt size={24} className="text-muted/50 mb-2" />
                     <h3 className="font-semibold text-main text-sm mb-1">No bills yet</h3>
                     <p className="text-xs text-muted max-w-xs">
-                      Tap the <strong>+</strong> button below to scan a paper bill or start a new
-                      split.
+                      Tap the <strong>+</strong> button below to scan a receipt or split a new bill.
                     </p>
                   </div>
                 )}
               </motion.div>
-            ) : workspaceMode === 'nights' ? (
+            ) : workspaceMode === 'hangouts' ? (
               <motion.div
-                key="mode-nights"
+                key="mode-hangouts"
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
@@ -525,7 +587,7 @@ export default function Home({
               >
                 <TripsSection
                   mode="continuous"
-                  trips={nightOuts}
+                  trips={hangouts}
                   legacyFolders={[]}
                   currentUserId={user?.id || null}
                   onOpenTrip={(tripId) => onOpenTrip(tripId)}
@@ -539,7 +601,7 @@ export default function Home({
               </motion.div>
             ) : (
               <motion.div
-                key="mode-trips"
+                key="mode-vacations"
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
@@ -547,7 +609,7 @@ export default function Home({
               >
                 <TripsSection
                   mode="by_day"
-                  trips={multiDayTrips}
+                  trips={vacations}
                   legacyFolders={legacyTripFolders}
                   currentUserId={user?.id || null}
                   onOpenTrip={(tripId) => onOpenTrip(tripId)}

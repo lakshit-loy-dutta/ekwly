@@ -4,7 +4,7 @@ import {
   Calendar,
   Car,
   ChevronRight,
-  Clock,
+  Compass,
   FileEdit,
   Link2,
   Lock,
@@ -108,7 +108,7 @@ export default function TripTimelineTab({
           if (stopToDelete) onDeleteStop(stopToDelete.session.id);
         }}
         title="Delete expense?"
-        description={`Permanently delete "${stopToDelete?.title || ''}" from this ${isContinuous ? 'outing' : 'trip'}?`}
+        description={`Permanently delete "${stopToDelete?.title || ''}" from this ${isContinuous ? 'hangout' : 'vacation'}?`}
         confirmLabel="Delete"
         variant="danger"
       />
@@ -119,7 +119,7 @@ export default function TripTimelineTab({
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-main tracking-tight truncate">{trip.name}</h2>
             <p className="text-xs text-muted mt-0.5 tabular-nums">
-              {isContinuous ? 'Night out · one running tab' : 'Trip · grouped by day'} ·{' '}
+              {isContinuous ? 'Hangout · one running tab' : 'Vacation · grouped by day'} ·{' '}
               {analytics.stops.length} {analytics.stops.length === 1 ? 'stop' : 'stops'}
               {analytics.draftCount > 0 ? ` · ${analytics.draftCount} draft` : ''}
             </p>
@@ -136,11 +136,11 @@ export default function TripTimelineTab({
             >
               {isContinuous ? (
                 <>
-                  <Calendar size={13} className="text-primary" /> Switch to Trip
+                  <Calendar size={13} className="text-primary" /> Vacation view
                 </>
               ) : (
                 <>
-                  <Clock size={13} className="text-primary" /> Night out mode
+                  <Compass size={13} className="text-primary" /> Hangout view
                 </>
               )}
             </button>
@@ -353,7 +353,7 @@ export default function TripTimelineTab({
                 onClick={onRequestDeleteTrip}
                 className="text-xs font-semibold text-muted hover:text-danger inline-flex items-center gap-1 py-1.5"
               >
-                <Trash2 size={13} /> Delete {isContinuous ? 'outing' : 'trip'}
+                <Trash2 size={13} /> Delete {isContinuous ? 'hangout' : 'vacation'}
               </button>
             )}
           </div>

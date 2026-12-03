@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import QRCode from 'react-qr-code';
 import {
+  AlertCircle,
+  AtSign,
   CheckCircle2,
   CreditCard,
   Edit3,
@@ -23,9 +25,9 @@ import UserAvatar from './ui/UserAvatar';
 
 interface CachedProfileData {
   name: string;
+  username: string;
   upiId: string;
   email: string;
-  phone: string;
 }
 
 interface Props {
@@ -35,8 +37,18 @@ interface Props {
   onComplete?: () => void;
 }
 
+function suggestHandle(name: string, email: string): string {
+  const source = name.trim() || email.split('@')[0] || '';
+  const cleaned = source
+    .toLowerCase()
+    .replace(/\s+/g, '.')
+    .replace(/[^a-z0-9_.]/g, '')
+    .slice(0, 20);
+  return cleaned.length >= 3 ? cleaned : '';
+}
+
 export default function Profile({ user, onBack, isOnboarding = false, onComplete }: Props) {
-  const cacheKey = `profile_${user?.id || 'guest'}`;
+  const cacheKey = `profile_v2_${user?.id || 'guest'}`;
   const cached = swrCache.get<CachedProfileData>(cacheKey);
 
   const [isLoading, setIsLoading] = useState(!cached);
@@ -46,9 +58,13 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const [name, setName] = useState(cached?.name || '');
+  const [username, setUsername] = useState(cached?.username || '');
+  const [savedUsername, setSavedUsername] = useState(cached?.username || '');
+  const [handleStatus, setHandleStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>(
+    'idle'
+  );
   const [upiId, setUpiId] = useState(cached?.upiId || '');
   const [email, setEmail] = useState(cached?.email || '');
-  const [phone, setPhone] = useState(cached?.phone || '');
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -60,24 +76,51 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
       const rawName =
         data?.name || user?.user_metadata?.full_name || user?.user_metadata?.name || '';
       const cleanName = /^Guest\s+[0-9a-f]{5}$/i.test(rawName) ? '' : rawName;
-      const resolvedUpi = data?.upi_id || '';
       const resolvedEmail = data?.email || user?.email || '';
-      const resolvedPhone = data?.phone || user?.phone || '';
+      const resolvedUsername =
+        data?.username || (isOnboarding ? suggestHandle(cleanName, resolvedEmail) : '');
+      const resolvedUpi = data?.upi_id || '';
 
       setName(cleanName);
+      setUsername(resolvedUsername);
+      setSavedUsername(data?.username || '');
       setUpiId(resolvedUpi);
       setEmail(resolvedEmail);
-      setPhone(resolvedPhone);
+
       swrCache.set<CachedProfileData>(cacheKey, {
         name: cleanName,
+        username: resolvedUsername,
         upiId: resolvedUpi,
         email: resolvedEmail,
-        phone: resolvedPhone,
       });
       setIsLoading(false);
     };
     fetchProfile();
-  }, [user, cacheKey]);
+  }, [user, cacheKey, isOnboarding]);
+
+  // Live availability check while editing @username
+  useEffect(() => {
+    if (!isEditing) {
+      setHandleStatus('idle');
+      return;
+    }
+    const clean = username.trim().replace(/^@/, '').toLowerCase();
+    if (!clean || clean === savedUsername || !/^[a-z0-9_.]{3,24}$/.test(clean)) {
+      setHandleStatus('idle');
+      return;
+    }
+    let active = true;
+    setHandleStatus('checking');
+    const timer = window.setTimeout(async () => {
+      const { data } = await supabase.rpc('check_username_available', { p_username: clean });
+      if (!active) return;
+      setHandleStatus(data ? 'available' : 'taken');
+    }, 300);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isEditing, username, savedUsername]);
 
   const executeAccountDeletion = async () => {
     setIsLoading(true);
@@ -104,19 +147,31 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
     e.preventDefault();
     if (!user) return;
     const trimmedName = name.trim();
+    const cleanHandle = username.trim().replace(/^@/, '').toLowerCase();
     const trimmedUpi = upiId.trim().toLowerCase();
+
     if (!trimmedName) {
       showToast('Display name is required.', 'error');
+      return;
+    }
+    if (!cleanHandle || !/^[a-z0-9_.]{3,24}$/.test(cleanHandle)) {
+      showToast('Choose a @username (3–24 chars: letters, numbers, _ or .).', 'error');
+      return;
+    }
+    if (handleStatus === 'taken') {
+      showToast('That @username is already taken. Try another.', 'error');
       return;
     }
     if (trimmedUpi && !/^[\w.-]+@[\w.-]+$/i.test(trimmedUpi)) {
       showToast('Enter a valid UPI ID (e.g. name@okhdfcbank) or leave it blank.', 'error');
       return;
     }
+
     setIsSaving(true);
     const { error } = await supabase.from('profiles').upsert({
       id: user.id,
       name: trimmedName,
+      username: cleanHandle,
       upi_id: trimmedUpi,
       email: user.email,
       updated_at: new Date().toISOString(),
@@ -124,19 +179,28 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
     setIsSaving(false);
 
     if (error) {
-      showToast(error.message || 'Failed to save profile.', 'error');
+      if (error.code === '23505') {
+        setHandleStatus('taken');
+        showToast('That @username is already taken. Try another.', 'error');
+      } else {
+        showToast(error.message || 'Failed to save profile.', 'error');
+      }
     } else {
       utils.haptic('medium');
       setName(trimmedName);
+      setUsername(cleanHandle);
+      setSavedUsername(cleanHandle);
       setUpiId(trimmedUpi);
+      setHandleStatus('idle');
       if (typeof window !== 'undefined') {
         localStorage.setItem(`ekwly_onboarded_${user.id}`, 'true');
       }
+      swrCache.invalidate('friends_');
       swrCache.set<CachedProfileData>(cacheKey, {
         name: trimmedName,
+        username: cleanHandle,
         upiId: trimmedUpi,
         email,
-        phone,
       });
       showToast('Profile updated.', 'success');
       if (isOnboarding && onComplete) {
@@ -183,9 +247,13 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
               {name || (isOnboarding ? 'Complete your profile' : 'Guest user')}
             </h1>
             <p className="text-muted text-xs truncate mt-0.5">
-              {isOnboarding
-                ? 'Set your display name and optional UPI ID'
-                : 'Display name & UPI settlement ID'}
+              {savedUsername ? (
+                <span className="font-mono text-primary font-semibold">@{savedUsername}</span>
+              ) : isOnboarding ? (
+                'Choose your display name, @username & optional UPI ID'
+              ) : (
+                'Display name, @username & UPI ID'
+              )}
             </p>
           </div>
         </div>
@@ -196,7 +264,7 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
               utils.haptic('light');
               setIsEditing(true);
             }}
-            className="h-9 px-3 surface-card hover:border-primary/40 text-primary rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
+            className="h-9 px-3 glass-panel hover:border-primary/40 text-primary rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
           >
             <Edit3 size={14} /> Edit
           </button>
@@ -221,6 +289,61 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
             className="w-full h-11 bg-page border border-border rounded-xl px-3.5 font-medium text-main disabled:opacity-90"
             required
           />
+        </div>
+
+        {/* User-Chosen @username Handle */}
+        <div
+          className={`surface-card rounded-2xl p-4 flex flex-col gap-2 transition-colors ${
+            isEditing ? 'border-primary/50' : ''
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-muted flex items-center gap-1.5">
+              <AtSign size={13} className={isEditing ? 'text-primary' : 'text-muted'} /> Choose your
+              username
+            </label>
+            {isEditing && handleStatus === 'checking' && (
+              <span className="inline-flex items-center gap-1 text-[0.7rem] font-semibold text-muted">
+                <Loader2 size={11} className="animate-spin" /> Checking...
+              </span>
+            )}
+            {isEditing && handleStatus === 'available' && (
+              <span className="inline-flex items-center gap-1 text-[0.7rem] font-semibold text-emerald-500">
+                <CheckCircle2 size={11} /> Available
+              </span>
+            )}
+            {isEditing && handleStatus === 'taken' && (
+              <span className="inline-flex items-center gap-1 text-[0.7rem] font-semibold text-danger">
+                <AlertCircle size={11} /> Already taken
+              </span>
+            )}
+          </div>
+          <div className="relative">
+            <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-muted font-mono font-bold text-sm">
+              @
+            </div>
+            <input
+              type="text"
+              value={username}
+              onChange={(e) =>
+                setUsername(
+                  e.target.value
+                    .replace(/^@/, '')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9_.]/g, '')
+                )
+              }
+              disabled={!isEditing}
+              maxLength={24}
+              placeholder="e.g. rahul.sharma"
+              className="w-full h-11 bg-page border border-border rounded-xl pl-8 pr-3.5 font-mono font-semibold text-main lowercase disabled:opacity-90"
+              required
+            />
+          </div>
+          <p className="text-xs text-muted leading-relaxed">
+            Friends use this exact handle to find you privately — strangers can&apos;t browse your
+            profile by name.
+          </p>
         </div>
 
         <div
@@ -269,7 +392,11 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
             {!isOnboarding && (
               <button
                 type="button"
-                onClick={() => setIsEditing(false)}
+                onClick={() => {
+                  setUsername(savedUsername);
+                  setHandleStatus('idle');
+                  setIsEditing(false);
+                }}
                 className="h-11 flex-1 bg-surface text-main border border-border rounded-xl font-semibold text-sm transition-colors"
               >
                 Cancel
@@ -277,8 +404,8 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
             )}
             <button
               type="submit"
-              disabled={isSaving}
-              className="h-11 flex-1 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-70"
+              disabled={isSaving || handleStatus === 'taken'}
+              className="h-11 flex-1 bg-primary hover:bg-primary-hover text-white rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {isSaving && <Loader2 size={15} className="animate-spin" />}
               {isOnboarding ? 'Complete setup' : 'Save changes'}
@@ -301,12 +428,20 @@ export default function Profile({ user, onBack, isOnboarding = false, onComplete
                   {email || 'Anonymous guest'}
                 </span>
               </div>
-              <div className="bg-page border border-border rounded-xl p-3 flex flex-col gap-1">
-                <span className="text-xs font-medium text-muted flex items-center gap-1.5">
-                  <Smartphone size={12} /> Phone
-                </span>
-                <span className="text-xs font-semibold text-main truncate">
-                  {phone || 'Not linked'}
+              <div
+                aria-disabled="true"
+                className="bg-page/45 border border-border/60 rounded-xl p-3 flex flex-col gap-1 opacity-50 pointer-events-none select-none"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted flex items-center gap-1.5">
+                    <Smartphone size={12} /> Phone
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-subtle text-[0.62rem] font-semibold text-muted">
+                    Soon
+                  </span>
+                </div>
+                <span className="text-xs font-medium text-muted truncate">
+                  Verification unavailable
                 </span>
               </div>
             </div>
